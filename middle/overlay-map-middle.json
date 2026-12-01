@@ -50,253 +50,253 @@
       "id": "middle_jerk_chicken_mac_s",
       "label": "Jerk Chicken + Mac S",
       "x": 447,
-      "y": 687,
-      "fontSize": 23
+      "y": 665,
+      "fontSize": 20
     },
     {
       "id": "middle_jerk_chicken_mac_m",
       "label": "Jerk Chicken + Mac M",
       "x": 522,
-      "y": 687,
-      "fontSize": 23
+      "y": 665,
+      "fontSize": 20
     },
     {
       "id": "middle_jerk_chicken_mac_l",
       "label": "Jerk Chicken + Mac L",
       "x": 630,
-      "y": 687,
-      "fontSize": 23
+      "y": 664,
+      "fontSize": 20
     },
     {
       "id": "middle_stew_chicken_mac_s",
       "label": "Stew Chicken + Mac S",
       "x": 447,
-      "y": 740,
-      "fontSize": 23
+      "y": 706,
+      "fontSize": 20
     },
     {
       "id": "middle_stew_chicken_mac_m",
       "label": "Stew Chicken + Mac M",
       "x": 522,
-      "y": 740,
-      "fontSize": 23
+      "y": 706,
+      "fontSize": 20
     },
     {
       "id": "middle_stew_chicken_mac_l",
       "label": "Stew Chicken + Mac L",
       "x": 630,
-      "y": 740,
-      "fontSize": 23
+      "y": 706,
+      "fontSize": 20
     },
     {
       "id": "middle_curry_chicken_mac_s",
       "label": "Curry Chicken + Mac S",
       "x": 447,
-      "y": 786,
-      "fontSize": 23
+      "y": 751,
+      "fontSize": 20
     },
     {
       "id": "middle_curry_chicken_mac_m",
       "label": "Curry Chicken + Mac M",
       "x": 522,
-      "y": 786,
-      "fontSize": 23
+      "y": 751,
+      "fontSize": 20
     },
     {
       "id": "middle_curry_chicken_mac_l",
       "label": "Curry Chicken + Mac L",
       "x": 630,
-      "y": 786,
-      "fontSize": 23
+      "y": 751,
+      "fontSize": 20
     },
     {
       "id": "middle_fried_chicken_mac_s",
       "label": "Fried Chicken + Mac S",
       "x": 447,
-      "y": 834,
-      "fontSize": 23
+      "y": 797,
+      "fontSize": 20
     },
     {
       "id": "middle_fried_chicken_mac_m",
       "label": "Fried Chicken + Mac M",
       "x": 522,
-      "y": 834,
-      "fontSize": 23
+      "y": 797,
+      "fontSize": 20
     },
     {
       "id": "middle_fried_chicken_mac_l",
       "label": "Fried Chicken + Mac L",
       "x": 630,
-      "y": 834,
-      "fontSize": 23
+      "y": 797,
+      "fontSize": 20
     },
     {
       "id": "middle_curry_goat_mac_s",
       "label": "Curry Goat + Mac S",
       "x": 447,
-      "y": 886,
-      "fontSize": 23
+      "y": 844,
+      "fontSize": 20
     },
     {
       "id": "middle_curry_goat_mac_m",
       "label": "Curry Goat + Mac M",
       "x": 522,
-      "y": 886,
-      "fontSize": 23
+      "y": 844,
+      "fontSize": 20
     },
     {
       "id": "middle_curry_goat_mac_l",
       "label": "Curry Goat + Mac L",
       "x": 630,
-      "y": 886,
-      "fontSize": 23
+      "y": 844,
+      "fontSize": 20
     },
     {
       "id": "middle_jerk_pork_mac_s",
       "label": "Jerk Pork + Mac S",
       "x": 447,
-      "y": 936,
-      "fontSize": 23
+      "y": 894,
+      "fontSize": 20
     },
     {
       "id": "middle_jerk_pork_mac_m",
       "label": "Jerk Pork + Mac M",
       "x": 522,
-      "y": 936,
-      "fontSize": 23
+      "y": 893,
+      "fontSize": 20
     },
     {
       "id": "middle_jerk_pork_mac_l",
       "label": "Jerk Pork + Mac L",
       "x": 630,
-      "y": 936,
-      "fontSize": 23
+      "y": 893,
+      "fontSize": 20
     },
     {
       "id": "middle_barby_fried_mac_s",
       "label": "Barby-Fried + Mac S",
       "x": 447,
-      "y": 989,
-      "fontSize": 23
+      "y": 944,
+      "fontSize": 20
     },
     {
       "id": "middle_barby_fried_mac_m",
       "label": "Barby-Fried + Mac M",
       "x": 522,
-      "y": 989,
-      "fontSize": 23
+      "y": 944,
+      "fontSize": 20
     },
     {
       "id": "middle_barby_fried_mac_l",
       "label": "Barby-Fried + Mac L",
       "x": 630,
-      "y": 989,
-      "fontSize": 23
+      "y": 944,
+      "fontSize": 20
     },
     {
       "id": "middle_oxtail_mac_s",
       "label": "Oxtail + Mac S",
       "x": 447,
-      "y": 1035,
-      "fontSize": 23
+      "y": 996,
+      "fontSize": 20
     },
     {
       "id": "middle_oxtail_mac_m",
       "label": "Oxtail + Mac M",
       "x": 522,
-      "y": 1035,
-      "fontSize": 23
+      "y": 996,
+      "fontSize": 20
     },
     {
       "id": "middle_oxtail_mac_l",
       "label": "Oxtail + Mac L",
       "x": 630,
-      "y": 1035,
-      "fontSize": 23
+      "y": 996,
+      "fontSize": 20
     },
     {
       "id": "middle_whiting_mac_s",
       "label": "Whiting + Mac S",
       "x": 447,
-      "y": 1085,
-      "fontSize": 23
+      "y": 1045,
+      "fontSize": 20
     },
     {
       "id": "middle_whiting_mac_m",
       "label": "Whiting + Mac M",
       "x": 522,
-      "y": 1085,
-      "fontSize": 23
+      "y": 1045,
+      "fontSize": 20
     },
     {
       "id": "middle_whiting_mac_l",
       "label": "Whiting + Mac L",
       "x": 630,
-      "y": 1085,
-      "fontSize": 23
+      "y": 1045,
+      "fontSize": 20
     },
     {
       "id": "middle_shrimps_mac_s",
       "label": "Shrimps + Mac S",
       "x": 447,
-      "y": 1135,
-      "fontSize": 23
+      "y": 1098,
+      "fontSize": 20
     },
     {
       "id": "middle_shrimps_mac_m",
       "label": "Shrimps + Mac M",
       "x": 522,
-      "y": 1135,
-      "fontSize": 23
+      "y": 1098,
+      "fontSize": 20
     },
     {
       "id": "middle_shrimps_mac_l",
       "label": "Shrimps + Mac L",
       "x": 630,
-      "y": 1135,
-      "fontSize": 23
+      "y": 1098,
+      "fontSize": 20
     },
     {
       "id": "middle_jerk_wings_mac_s",
       "label": "Jerk Wings + Mac S",
       "x": 447,
-      "y": 1183,
-      "fontSize": 23
+      "y": 1147,
+      "fontSize": 20
     },
     {
       "id": "middle_jerk_wings_mac_m",
       "label": "Jerk Wings + Mac M",
       "x": 522,
-      "y": 1183,
-      "fontSize": 23
+      "y": 1147,
+      "fontSize": 20
     },
     {
       "id": "middle_jerk_wings_mac_l",
       "label": "Jerk Wings + Mac L",
       "x": 630,
-      "y": 1183,
-      "fontSize": 23
+      "y": 1147,
+      "fontSize": 20
     },
     {
       "id": "middle_salmon_mac_s",
       "label": "Salmon + Mac S",
       "x": 447,
-      "y": 1227,
-      "fontSize": 23
+      "y": 1193,
+      "fontSize": 20
     },
     {
       "id": "middle_salmon_mac_m",
       "label": "Salmon + Mac M",
       "x": 522,
-      "y": 1227,
-      "fontSize": 23
+      "y": 1193,
+      "fontSize": 20
     },
     {
       "id": "middle_salmon_mac_l",
       "label": "Salmon + Mac L",
       "x": 630,
-      "y": 1227,
-      "fontSize": 23
+      "y": 1193,
+      "fontSize": 20
     },
     {
       "id": "middle_jerk_chicken_pasta",
@@ -379,24 +379,24 @@
       "id": "lbl_middle_meat_s",
       "label": "S",
       "x": 447,
-      "y": 645,
-      "fontSize": 20,
+      "y": 632,
+      "fontSize": 18,
       "type": "label"
     },
     {
       "id": "lbl_middle_meat_m",
       "label": "M",
       "x": 522,
-      "y": 645,
-      "fontSize": 20,
+      "y": 632,
+      "fontSize": 18,
       "type": "label"
     },
     {
       "id": "lbl_middle_meat_l",
       "label": "L",
       "x": 630,
-      "y": 645,
-      "fontSize": 20,
+      "y": 632,
+      "fontSize": 18,
       "type": "label"
     }
   ]
