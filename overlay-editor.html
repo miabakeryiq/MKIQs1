@@ -86,6 +86,13 @@ kbd{background:#2a2a2a;border:1px solid var(--line);border-radius:4px;padding:0 
   <div class="row" id="aPriceRow"><select id="aSize"><option value="">One price</option><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option></select><input id="aPrice" type="number" step="0.01" placeholder="Price"></div>
   <div class="row"><button id="add" class="pri">Add, then drag into place</button></div>
   <div class="hint">Or open <b>Not placed</b> on the left to put back a price that's already set but isn't on the screen.</div>
+  <h3>Screen effects</h3>
+  <div class="row"><label style="display:flex;gap:6px;align-items:center;flex:2"><input type="checkbox" id="fxSnow" style="width:auto"> Falling snow</label>
+    <select id="fxAmt" title="How much snow"><option value="20">Light</option><option value="36" selected>Normal</option><option value="60">Heavy</option></select></div>
+  <div class="row"><div>Show from<input id="fxFrom" type="date"></div><div>Switch off after<input id="fxUntil" type="date"></div></div>
+  <div class="row"><button id="fxJan2" title="Hide the snow and decorations after Jan 2">Until Jan 2</button><button id="fxClear" title="Always show">No end date</button></div>
+  <div id="fxNote" class="hint"></div>
+  <div class="hint">Applies to the snow and all decorations. Saved with the layout: it shows on the screen after you Publish. This preview always shows them so you can place things.</div>
   <h3>Connection</h3>
   <div class="row"><input id="api" placeholder="API base"></div>
   <div class="row"><input id="tok" type="password" placeholder="Auth token (optional)"></div>
@@ -94,6 +101,7 @@ kbd{background:#2a2a2a;border:1px solid var(--line);border-radius:4px;padding:0 
 </aside>
 
 <script src="fx/xmas.js"></script>
+<script src="fx/snow.js"></script>
 <script>
 const SCREENS = {
   "mckenzie-main":    {label:"Screen 1 — Main",    bg:"player/Menu1_test_static.png", video:"player/PREVIEW.mov", map:"player/overlay-map.json", prices:"player/prices.json"},
@@ -105,7 +113,7 @@ const $ = id => document.getElementById(id);
 const VW=(P.get("view")||"1080x1920").split("x").map(Number);
 // The player draws the video with object-fit:cover inside a VW x VH box and places items as % of that box,
 // so the editor reproduces the same box to be truly WYSIWYG (item x,y stay in canvas units).
-const S = {id:P.get("screen")||"mckenzie-main", view:{w:VW[0]||1080,h:VW[1]||1920}, canvas:{width:1080,height:1780}, items:[], prices:{}, pending:{}, tab:"on", prefix:"", sel:new Set(), zoom:1, undo:[], redo:[], dirty:false, remote:null};
+const S = {id:P.get("screen")||"mckenzie-main", view:{w:VW[0]||1080,h:VW[1]||1920}, canvas:{width:1080,height:1780}, items:[], effects:{}, prices:{}, pending:{}, tab:"on", prefix:"", sel:new Set(), zoom:1, undo:[], redo:[], dirty:false, remote:null};
 $("api").value = P.get("api") || localStorage.getItem("ovl_api") || "https://mckcode.onrender.com";
 $("tok").value = localStorage.getItem("ovl_tok") || "";
 for (const [k,v] of Object.entries(SCREENS)) $("screen").add(new Option(v.label,k,false,k===S.id));
@@ -123,7 +131,7 @@ function commit(){ S.undo.push(JSON.stringify(S.items)); if(S.undo.length>100) S
 function restore(from,to){ if(!from.length) return; to.push(JSON.stringify(S.items)); S.items=JSON.parse(from.pop()); S.sel=new Set([...S.sel].filter(byId)); setDirty(true); draft(); render(); }
 $("undo").onclick = () => restore(S.undo,S.redo);
 $("redo").onclick = () => restore(S.redo,S.undo);
-function draft(){ try{ localStorage.setItem("ovl_draft_"+S.id, JSON.stringify({canvas:S.canvas,items:S.items,pending:S.pending})); }catch(e){} }
+function draft(){ try{ localStorage.setItem("ovl_draft_"+S.id, JSON.stringify({canvas:S.canvas,items:S.items,effects:S.effects,pending:S.pending})); }catch(e){} }
 
 // ---------- loading ----------
 async function getJSON(url,ms=9000){
@@ -166,7 +174,7 @@ async function load(){
   const d = localStorage.getItem("ovl_draft_"+S.id);
   if(d && confirm("You have an unpublished local draft for this screen. Restore it?")){ map=JSON.parse(d); S.pending=map.pending||{}; src="local draft"; setDirty(true); } else setDirty(false);
   if(!map){ map={canvas:{width:1080,height:1780},items:[]}; src="empty"; }
-  S.canvas=map.canvas||{width:1080,height:1780}; S.items=map.items||[];
+  S.canvas=map.canvas||{width:1080,height:1780}; S.items=map.items||[]; S.effects=map.effects||{};
   detectPrefix(); const pr=await loadPrices(); Object.assign(S.prices,S.pending);
   setupVideo(P.get("video")||cfg.video, P.get("bg")||cfg.bg);
   status(`Loaded ${S.items.length} items from ${src}. ${pr.msg}`, pr.ok&&src==="server"?"ok":pr.ok?"":"bad");
@@ -188,6 +196,20 @@ $("play").onclick=()=>{ if(vid.paused){ vid.play().catch(()=>{}); $("play").text
 vid.ontimeupdate=()=>{ if(vid.duration) $("scrub").value=Math.round(vid.currentTime/vid.duration*1000); };
 $("scrub").oninput=()=>{ vid.pause(); $("play").textContent="▶"; if(vid.duration) vid.currentTime=$("scrub").value/1000*vid.duration; };
 
+// ---------- screen effects (snow) ----------
+SNOWFX.mount($("canvas"),$("marq"),0);   // above the video, below the menu items
+function syncFx(){
+  $("fxSnow").checked=!!S.effects.snow; $("fxAmt").value=String(S.effects.snowCount||36);
+  $("fxFrom").value=S.effects.from||""; $("fxUntil").value=S.effects.until||""; SNOWFX.apply(S.effects);
+  const f=S.effects.from, u=S.effects.until;
+  $("fxNote").textContent = !f&&!u ? "No dates set: always shown on the screens."
+    : (XMAS.active(S.effects) ? "On the screens now" : "Currently OFF on the screens (outside these dates)")+` · ${f?"from "+f+" ":""}${u?"until "+u+" (end of day)":""}. Uses each screen's own date.`;
+}
+function nextJan2(){ const d=new Date(), y=d.getFullYear()+((d.getMonth()>0||d.getDate()>2)?1:0); return y+"-01-02"; }
+function fxChanged(){ const e={...S.effects,snow:$("fxSnow").checked,snowCount:+$("fxAmt").value,from:$("fxFrom").value,until:$("fxUntil").value}; if(!e.from) delete e.from; if(!e.until) delete e.until; S.effects=e; setDirty(true); draft(); syncFx(); }
+$("fxSnow").onchange=fxChanged; $("fxAmt").onchange=fxChanged; $("fxFrom").onchange=fxChanged; $("fxUntil").onchange=fxChanged;
+$("fxJan2").onclick=()=>{ $("fxUntil").value=nextJan2(); fxChanged(); }; $("fxClear").onclick=()=>{ $("fxFrom").value=""; $("fxUntil").value=""; fxChanged(); };
+
 // ---------- render ----------
 function applyZoom(){
   const W=S.view.w, H=S.view.h, c=$("canvas").style;
@@ -197,7 +219,7 @@ function applyZoom(){
 }
 function fit(){ const m=$("main"); S.zoom=clampN(Math.min((m.clientWidth-48)/S.view.w,(m.clientHeight-48)/S.view.h),.2,3); applyZoom(); }
 function render(){
-  applyZoom();
+  applyZoom(); syncFx();
   const cv=$("canvas"); cv.querySelectorAll(".o").forEach(e=>e.remove());
   const names=$("mode").value==="names";
   for(const it of S.items){
@@ -359,9 +381,9 @@ $("tok").onchange=()=>localStorage.setItem("ovl_tok",$("tok").value);
 window.addEventListener("beforeunload",e=>{ if(S.dirty){ e.preventDefault(); e.returnValue=""; } });
 
 // ---------- publish / download ----------
-const out=()=>({canvas:S.canvas,items:S.items});
+const out=()=>({canvas:S.canvas,items:S.items,effects:S.effects});
 $("imp").onclick=()=>$("impf").click();
-$("impf").onchange=async e=>{ const f=e.target.files[0]; if(!f) return; try{ const m=JSON.parse(await f.text()); if(!Array.isArray(m.items)) throw 0; S.undo.push(JSON.stringify(S.items)); S.redo=[]; S.items=m.items; if(m.canvas) S.canvas=m.canvas; S.sel.clear(); setDirty(true); draft(); fit(); render(); status(`Imported ${m.items.length} items — review, then Publish.`,"ok"); }catch(x){ status("That file isn't a valid layout JSON.","bad"); } e.target.value=""; };
+$("impf").onchange=async e=>{ const f=e.target.files[0]; if(!f) return; try{ const m=JSON.parse(await f.text()); if(!Array.isArray(m.items)) throw 0; S.undo.push(JSON.stringify(S.items)); S.redo=[]; S.items=m.items; S.effects=m.effects||{}; if(m.canvas) S.canvas=m.canvas; S.sel.clear(); setDirty(true); draft(); fit(); render(); status(`Imported ${m.items.length} items — review, then Publish.`,"ok"); }catch(x){ status("That file isn't a valid layout JSON.","bad"); } e.target.value=""; };
 $("dl").onclick=()=>{ const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify(out(),null,2)],{type:"application/json"})); a.download=`overlay-map-${S.id}.json`; a.click(); };
 async function publish(){
   const api=$("api").value.replace(/\/$/,""), h={"Content-Type":"application/json"}, t=$("tok").value; if(t) h.Authorization="Bearer "+t;
@@ -391,6 +413,7 @@ window.overlayEditor={
   items:()=>clone(S.items), select:ids=>{S.sel=new Set(ids);render();},
   apply:list=>{ops(list);return clone(S.items);}, publish,
   setPrice:(id,v)=>{setPrice(id,v);render();}, friendly,
+  setEffects:e=>{S.effects={...S.effects,...e};setDirty(true);draft();render();},
   ops:"move{ids,dx,dy} set{id,x,y,fontSize,size,label} align{ids,axis:x|y} distribute{ids,axis} add{item} delete{ids} duplicate{ids}"
 };
 load();
