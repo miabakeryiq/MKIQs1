@@ -82,7 +82,7 @@
 
 <body>
   <div class="wrapper">
-    <video id="player" loop playsinline webkit-playsinline muted preload="auto">
+    <video id="player" poster="poster.jpg" loop playsinline webkit-playsinline muted preload="auto">
       <source src="PREVIEW.mov" type="video/mp4">
     </video>
     <div id="overlay"></div>
@@ -90,6 +90,7 @@
   <div class="status" id="statusBox"></div>
 
   <script src="../fx/xmas.js"></script>
+  <script src="../fx/snow.js"></script>
   <script>
     const FALLBACK_PRICES = {
       "beef_liver_s": 7, "beef_liver_m": 12, "beef_liver_l": 15,
@@ -157,7 +158,7 @@
     async function refreshLayout(getCache, setCache) {
       const m = await fetchServerMap();
       if (!m) return;
-      const meta = x => JSON.stringify({ c: x.canvas, i: x.items });
+      const meta = x => JSON.stringify({ c: x.canvas, i: x.items, e: x.effects });
       if (meta(m) === meta(getCache())) return;
       setCache(m);
       try { localStorage.setItem(MAP_LS_KEY, JSON.stringify(m)); } catch (e) {}
@@ -200,6 +201,10 @@
     // Build overlay DOM once — positions set here never change
     async function buildOverlay() {
       const map = await getMap();
+      // Snow + decorations come from the layout and only show inside its seasonal window (effects.from/until)
+      const seasonOn = !window.XMAS || XMAS.active(map.effects);
+      window.__seasonOn = seasonOn;
+      if (window.SNOWFX) SNOWFX.apply(seasonOn ? map.effects : { snow: false });
       const overlay = document.getElementById("overlay");
       overlay.innerHTML = "";
       for (const item of map.items) {
@@ -218,7 +223,7 @@
           el.textContent = "";
         }
         if (item.type === "fx") {                       // Christmas decoration (fx/xmas.js)
-          if (!window.XMAS) continue;
+          if (!window.XMAS || !seasonOn) continue;
           el.textContent = "";
           el.appendChild(XMAS.make(item.fx, item.size));
         }
@@ -239,6 +244,9 @@
       await buildOverlay();
       await updatePrices();
       setInterval(updatePrices, POLL_MS);
+      setInterval(() => {   // seasonal window rollover (e.g. snow ends Jan 2) without a reload
+        if (window.XMAS && window.__seasonOn !== XMAS.active((MAP_CACHE || {}).effects)) buildOverlay().then(updatePrices).catch(() => {});
+      }, window.MENU_SEASON_CHECK_MS || 300000);
       setInterval(() => refreshLayout(() => MAP_CACHE, m => { MAP_CACHE = m; }).catch(() => {}), window.MENU_LAYOUT_POLL_MS || 30000);
     }
 
@@ -260,16 +268,37 @@
     v.addEventListener("loadeddata", tryPlay);
     v.addEventListener("canplaythrough", tryPlay);
     v.addEventListener("pause", () => { if (!document.hidden && !v.ended) setTimeout(tryPlay, 250); });
-    v.addEventListener("error", () => setTimeout(() => { v.load(); tryPlay(); }, 3000));
+    // Decode/network error: retry with a growing pause (3s, 6s, 12s ... max 2 min) so a bad file can't spin the TV.
+    let errRetries = 0;
+    v.addEventListener("error", () => { const d = Math.min(120000, 3000 * Math.pow(2, errRetries++)); setTimeout(() => { v.load(); tryPlay(); }, d); });
+    v.addEventListener("playing", () => { errRetries = 0; });
     setTimeout(tryPlay, 2000);
 
-    let lastTime = -1, frozenSecs = 0;
+    // Watchdog. A slow connection is NOT a frozen video: while the file is still downloading we
+    // leave it alone (reloading would restart the download and the screen would stay black).
+    // Only reload if neither the playhead nor the downloaded amount has moved for 60 seconds.
+    const bufEnd = () => (v.buffered.length ? v.buffered.end(v.buffered.length - 1) : 0);
+    let lastSig = "", stuckSecs = 0, reloads = 0;
     setInterval(() => {
       if (v.paused) { tryPlay(); return; }
-      frozenSecs = (v.currentTime === lastTime) ? frozenSecs + 2 : 0;
-      lastTime = v.currentTime;
-      if (frozenSecs >= 10) { frozenSecs = 0; v.load(); tryPlay(); }   // frozen 10s -> reload the video
+      const sig = v.currentTime.toFixed(2) + "|" + bufEnd().toFixed(1);
+      stuckSecs = (sig === lastSig) ? stuckSecs + 2 : 0;
+      lastSig = sig;
+      if (stuckSecs >= 60) { stuckSecs = 0; reloads++; v.load(); tryPlay(); }
     }, 2000);
+
+    // Add ?debug=1 to the screen address to see what the video is doing, right on the TV.
+    if (/[?&]debug=1/.test(location.search)) {
+      const hud = document.createElement("div");
+      hud.style.cssText = "position:fixed;left:8px;top:8px;z-index:99999;background:rgba(0,0,0,.8);color:#0f0;font:20px/1.3 monospace;padding:8px 12px;white-space:pre;pointer-events:none";
+      document.body.appendChild(hud);
+      setInterval(() => {
+        const s = v.currentSrc ? v.currentSrc.split("/").pop() : "(no source)";
+        hud.textContent = "video: " + s + "\nreadyState " + v.readyState + "/4  network " + v.networkState + "  paused " + v.paused +
+          "\ntime " + v.currentTime.toFixed(1) + "s  downloaded " + bufEnd().toFixed(1) + "s of " + (isFinite(v.duration) ? v.duration.toFixed(1) : "?") + "s" +
+          "\nerror " + (v.error ? v.error.code + " " + (v.error.message || "") : "none") + "  reloads " + reloads + "  errRetries " + errRetries;
+      }, 500);
+    }
 
     function scheduleReload(ms) {
       setTimeout(async () => {
@@ -282,7 +311,6 @@
 
     init();
   </script>
-  <script src="../fx/snow.js"></script>
 </body>
 
 </html>

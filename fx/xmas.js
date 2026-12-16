@@ -122,5 +122,15 @@
 
   var kinds = {};
   Object.keys(KINDS).forEach(function (n) { kinds[n] = { label: KINDS[n].label, size: KINDS[n].size, ratio: KINDS[n].ratio }; });
-  window.XMAS = { make: make, kinds: kinds };
+  // Seasonal window: effects.from / effects.until are "YYYY-MM-DD" (inclusive, the screen's own local date).
+  // Empty = no limit. Outside the window the players hide the snow and every decoration.
+  function today() {
+    var d = new Date(), m = d.getMonth() + 1, day = d.getDate();
+    return d.getFullYear() + "-" + (m < 10 ? "0" : "") + m + "-" + (day < 10 ? "0" : "") + day;
+  }
+  function active(effects) {
+    var e = effects || {}, t = today();
+    return (!e.from || t >= e.from) && (!e.until || t <= e.until);
+  }
+  window.XMAS = { make: make, kinds: kinds, active: active, today: today };
 })();
