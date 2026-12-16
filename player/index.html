@@ -89,6 +89,7 @@
   </div>
   <div class="status" id="statusBox"></div>
 
+  <script src="../fx/xmas.js"></script>
   <script>
     const FALLBACK_PRICES = {
       "beef_liver_s": 7, "beef_liver_m": 12, "beef_liver_l": 15,
@@ -130,6 +131,40 @@
     const SCREEN_ID = window.MENU_SCREEN_ID || "mckenzie-main";
     const POLL_MS = window.MENU_POLL_MS || 5000;
 
+
+    // ── Layout loading: backend first, then last-known-good cache, then the repo file ──
+    const MAP_FILE_FALLBACK = "overlay-map.json";
+    const MAP_LS_KEY = "menu_overlay_map_" + (window.MENU_SCREEN_ID || "mckenzie-main");
+    async function fetchServerMap() {
+      const ctl = new AbortController();
+      const t = setTimeout(() => ctl.abort(), 4000);
+      try {
+        const res = await fetch(`${API_BASE}/overlay-map/${encodeURIComponent(SCREEN_ID)}`, { cache: "no-store", signal: ctl.signal });
+        if (!res.ok) return null;
+        const m = await res.json();
+        return (m && Array.isArray(m.items)) ? m : null;
+      } catch (e) { return null; } finally { clearTimeout(t); }
+    }
+    async function loadLayout() {
+      const m = await fetchServerMap();
+      if (m) { try { localStorage.setItem(MAP_LS_KEY, JSON.stringify(m)); } catch (e) {} return m; }
+      try { const c = localStorage.getItem(MAP_LS_KEY); if (c) return JSON.parse(c); } catch (e) {}
+      const res = await fetch(MAP_FILE_FALLBACK);
+      if (!res.ok) throw new Error("No overlay map available");
+      return await res.json();
+    }
+    // Pick up layout edits published from the editor without reloading the screen
+    async function refreshLayout(getCache, setCache) {
+      const m = await fetchServerMap();
+      if (!m) return;
+      const meta = x => JSON.stringify({ c: x.canvas, i: x.items });
+      if (meta(m) === meta(getCache())) return;
+      setCache(m);
+      try { localStorage.setItem(MAP_LS_KEY, JSON.stringify(m)); } catch (e) {}
+      await buildOverlay();
+      await updatePrices();
+    }
+
     const statusBox = document.getElementById("statusBox");
     function setStatus(t) { statusBox.textContent = t; }
 
@@ -158,9 +193,7 @@
     let MAP_CACHE = null;
     async function getMap() {
       if (MAP_CACHE) return MAP_CACHE;
-      const res = await fetch('overlay-map.json');
-      if (!res.ok) throw new Error('Failed to load overlay-map.json');
-      MAP_CACHE = await res.json();
+      MAP_CACHE = await loadLayout();
       return MAP_CACHE;
     }
 
@@ -184,6 +217,11 @@
         } else {
           el.textContent = "";
         }
+        if (item.type === "fx") {                       // Christmas decoration (fx/xmas.js)
+          if (!window.XMAS) continue;
+          el.textContent = "";
+          el.appendChild(XMAS.make(item.fx, item.size));
+        }
         overlay.appendChild(el);
       }
     }
@@ -192,7 +230,7 @@
     async function updatePrices() {
       const prices = await loadPrices();
       for (const el of document.querySelectorAll(".price-tag")) {
-        if (el.dataset.type === "label") continue;
+        if (el.dataset.type !== "price") continue;  // labels and decorations are static
         el.textContent = formatPrice(prices[el.dataset.id] ?? "");
       }
     }
@@ -201,21 +239,50 @@
       await buildOverlay();
       await updatePrices();
       setInterval(updatePrices, POLL_MS);
+      setInterval(() => refreshLayout(() => MAP_CACHE, m => { MAP_CACHE = m; }).catch(() => {}), window.MENU_LAYOUT_POLL_MS || 30000);
     }
 
     const v = document.getElementById("player");
+    // ── Self-healing playback ────────────────────────────────────────────────
+    // A looping signage video should never stay paused or frozen. Resume it, reload it
+    // if it stops advancing, and refresh the page every few hours so a long-running
+    // kiosk browser can't slowly run out of memory. (Set window.MENU_RELOAD_HOURS = 0 to disable.)
+    let tapArmed = false;
     function tryPlay() {
       v.play().catch(() => {
-        document.addEventListener("click", () => v.play(), { once: true });
-        document.addEventListener("touchstart", () => v.play(), { once: true });
+        if (tapArmed) return;
+        tapArmed = true;
+        const go = () => { tapArmed = false; v.play().catch(() => {}); };
+        document.addEventListener("click", go, { once: true });
+        document.addEventListener("touchstart", go, { once: true });
       });
     }
     v.addEventListener("loadeddata", tryPlay);
     v.addEventListener("canplaythrough", tryPlay);
+    v.addEventListener("pause", () => { if (!document.hidden && !v.ended) setTimeout(tryPlay, 250); });
+    v.addEventListener("error", () => setTimeout(() => { v.load(); tryPlay(); }, 3000));
     setTimeout(tryPlay, 2000);
+
+    let lastTime = -1, frozenSecs = 0;
+    setInterval(() => {
+      if (v.paused) { tryPlay(); return; }
+      frozenSecs = (v.currentTime === lastTime) ? frozenSecs + 2 : 0;
+      lastTime = v.currentTime;
+      if (frozenSecs >= 10) { frozenSecs = 0; v.load(); tryPlay(); }   // frozen 10s -> reload the video
+    }, 2000);
+
+    function scheduleReload(ms) {
+      setTimeout(async () => {
+        try { const r = await fetch(location.href, { method: "HEAD", cache: "no-store" }); if (r.ok) return location.reload(); } catch (e) {}
+        scheduleReload(5 * 60 * 1000);   // offline right now: keep playing, retry in 5 min
+      }, ms);
+    }
+    const RELOAD_HOURS = window.MENU_RELOAD_HOURS ?? 6;
+    if (RELOAD_HOURS > 0) scheduleReload(RELOAD_HOURS * 3600 * 1000);
 
     init();
   </script>
+  <script src="../fx/snow.js"></script>
 </body>
 
 </html>

@@ -679,6 +679,9 @@
 
       function App() {
         const [apiBase] = useState(DEFAULT_API_BASE);
+        const [token, setToken] = useState(() => { try { return localStorage.getItem("menu_admin_token") || ""; } catch (e) { return ""; } });
+        function saveToken(v) { setToken(v); try { localStorage.setItem("menu_admin_token", v); } catch (e) {} }
+        const writeHeaders = () => ({ "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) });
         const [screenId, setScreenId] = useState("mckenzie-main");
         const [rows, setRows] = useState(() => makeRows("mckenzie-main"));
         const [search, setSearch] = useState("");
@@ -736,8 +739,9 @@
           setLoading(true);
           try {
             const res = await fetch(`${apiBase}/screens/${encodeURIComponent(screenId)}/prices`, {
-              method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(updates)
+              method: "POST", headers: writeHeaders(), body: JSON.stringify(updates)
             });
+            if (res.status === 401) throw new Error("Wrong or missing admin token — enter it in the Admin token box.");
             if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.error || "Push failed"); }
             const data = extractPrices(await res.json());
             setRows(prev => prev.map(r => ({
@@ -755,9 +759,10 @@
           setLoading(true);
           try {
             const res = await fetch(`${apiBase}/screens/${encodeURIComponent(screenId)}/prices`, {
-              method: "POST", headers: { "Content-Type": "application/json" },
+              method: "POST", headers: writeHeaders(),
               body: JSON.stringify({ [row.id]: Number(row.draftPrice) })
             });
+            if (res.status === 401) throw new Error("Wrong or missing admin token — enter it in the Admin token box.");
             if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.error || "Push failed"); }
             const data = extractPrices(await res.json());
             setRows(prev => prev.map(r => r.id === row.id ? {
@@ -814,6 +819,11 @@
                 onChange: e => setSearch(e.target.value)
               })
             ),
+            React.createElement("input", {
+              type: "password", placeholder: "Admin token", value: token, autoComplete: "off",
+              onChange: e => saveToken(e.target.value),
+              style: { width: "120px", padding: "10px", borderRadius: "10px", border: "1px solid rgba(255,255,255,.15)", background: "transparent", color: "inherit" }
+            }),
             React.createElement("button", {
               className: "btn btn-ghost",
               onClick: () => loadFromBackend(),
