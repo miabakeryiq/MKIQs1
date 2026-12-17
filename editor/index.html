@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Menu Overlay Editor</title>
+<style>
+:root{--bg:#121212;--panel:#1a1a1a;--line:#2e2e2e;--fg:#f0f0f0;--mut:#9a9a9a;--acc:#f5c518;--ok:#3ecf8e;--bad:#ff6b6b}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:13px/1.35 system-ui,Arial,sans-serif;background:var(--bg);color:var(--fg);display:grid;grid-template-columns:260px 1fr 250px;grid-template-rows:46px 1fr;grid-template-areas:"top top top" "left main right"}
+header{grid-area:top;display:flex;gap:6px;align-items:center;padding:0 10px;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto;white-space:nowrap}
+aside{background:var(--panel);overflow:auto;padding:10px}
+#left{grid-area:left;border-right:1px solid var(--line);display:flex;flex-direction:column}
+#right{grid-area:right;border-left:1px solid var(--line)}
+main{grid-area:main;overflow:auto;background:#0b0b0b;padding:24px}
+button,select,input{font:inherit;color:var(--fg);background:#262626;border:1px solid var(--line);border-radius:7px;padding:6px 9px}
+button{cursor:pointer}button:hover{border-color:#555}button:disabled{opacity:.4;cursor:default}
+button.pri{background:var(--acc);color:#111;border-color:var(--acc);font-weight:700}
+input{width:100%}
+h3{margin:14px 0 6px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.row{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap}.row>*{flex:1;min-width:0}
+.sep{width:1px;height:22px;background:var(--line);flex:none;margin:0 4px}
+#list{flex:1;overflow:auto;margin-top:8px}
+.grp{font-size:11px;color:var(--mut);padding:6px 4px 2px;cursor:pointer}.grp:hover{color:var(--acc)}
+.it{padding:4px 8px;border-radius:6px;cursor:pointer;border:1px solid transparent}
+.it:hover{background:#242424}.it.sel{background:rgba(245,197,24,.12);border-color:rgba(245,197,24,.5)}
+#wrap{position:relative;margin:0 auto}
+#canvas{position:absolute;left:0;top:0;transform-origin:0 0;background:#000 center/100% 100% no-repeat;user-select:none;touch-action:none}
+.o{position:absolute;transform:translate(-50%,-50%);font-weight:800;line-height:1;white-space:nowrap;cursor:grab;padding:1px 3px;font-variant-numeric:tabular-nums;color:#111;outline:1px dashed rgba(0,160,255,.45)}
+.o.fx{padding:0;outline-offset:2px}
+.o.lbl{color:var(--acc);text-decoration:underline}
+.o.names{background:rgba(0,0,0,.55);color:#fff;font-weight:600;text-decoration:none}
+.o.sel{outline:2px solid var(--acc);background:rgba(245,197,24,.25);z-index:5}
+.guide{position:absolute;background:#ff3d9a;pointer-events:none;z-index:9}
+#vid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;background:#000}
+#marq{position:absolute;border:1px solid var(--acc);background:rgba(245,197,24,.12);pointer-events:none;z-index:9;display:none}
+#status{font-size:12px;color:var(--mut);margin:6px 0}
+#status.ok{color:var(--ok)}#status.bad{color:var(--bad)}
+.dirty{color:var(--acc);font-weight:700}
+.hint{color:var(--mut);font-size:11.5px;line-height:1.5}
+kbd{background:#2a2a2a;border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:11px}
+</style>
+</head>
+<body>
+<header>
+  <select id="screen" title="Screen"></select>
+  <span class="sep"></span>
+  <button id="undo" title="Ctrl/Cmd+Z">↶ Undo</button><button id="redo" title="Ctrl/Cmd+Shift+Z">↷ Redo</button>
+  <span class="sep"></span>
+  <button id="zout">−</button><span id="zlab" style="min-width:44px;text-align:center">100%</span><button id="zin">+</button><button id="zfit">Fit</button>
+  <span class="sep"></span>
+  <select id="mode" title="What to show on the overlay"><option value="prices">Show prices</option><option value="names">Show names</option></select>
+  <label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="snap" checked style="width:auto"> Snap</label>
+  <span class="sep"></span><button id="play" title="Play / pause the menu video">▶</button><input type="range" id="scrub" min="0" max="1000" value="0" style="width:110px;padding:0" title="Scrub the video to check alignment at any moment">
+  <span style="flex:1"></span>
+  <span id="dirty"></span>
+  <button id="imp" title="Load a layout JSON file">Import JSON</button><input type="file" id="impf" accept=".json,application/json" hidden><button id="rp" title="Re-fetch live prices from the server">Refresh prices</button><button id="dl">Download JSON</button>
+  <button id="pub" class="pri">Publish</button>
+</header>
+
+<aside id="left">
+  <div class="row"><button id="tabOn" class="pri">On screen</button><button id="tabOff">Not placed <span id="offN"></span></button></div>
+  <input id="q" placeholder="Search items…">
+  <div class="row" style="margin-top:6px"><button id="selRow">Select row</button><button id="selCol">Select column</button></div>
+  <div id="list"></div>
+</aside>
+
+<main id="main"><div id="wrap"><div id="canvas"><video id="vid" muted playsinline preload="metadata"></video><div id="marq"></div></div></div></main>
+
+<aside id="right">
+  <div id="status">Loading…</div>
+  <h3>Selected <span id="cnt" style="color:var(--fg)"></span></h3>
+  <div class="row"><input id="fLabel" placeholder="Label"></div>
+  <div class="row" id="fPriceRow"><div>Price<input id="fPrice" type="number" step="0.01"></div></div>
+  <div class="row"><div>X<input id="fX" type="number"></div><div>Y<input id="fY" type="number"></div><div>Size<input id="fS" type="number" min="8" max="160"></div></div>
+  <h3>Align &amp; space</h3>
+  <div class="row"><button id="aX" title="Same X (column)">Align column</button><button id="aY" title="Same Y (row)">Align row</button></div>
+  <div class="row"><button id="dH">Space evenly ↔</button><button id="dV">Space evenly ↕</button></div>
+  <h3>Edit</h3>
+  <div class="row"><button id="dup">Duplicate</button><button id="del">Delete</button></div>
+  <h3>Add to menu</h3>
+  <div class="row"><select id="aType"><option value="price">Price tag</option><option value="text">Text label</option><option value="deco">Decoration</option></select></div>
+  <div class="row" id="aDecoRow" style="display:none"><select id="aDeco"></select></div>
+  <div class="row"><input id="aName" placeholder="Item name, e.g. Oxtail Roti"></div>
+  <div class="row" id="aPriceRow"><select id="aSize"><option value="">One price</option><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option></select><input id="aPrice" type="number" step="0.01" placeholder="Price"></div>
+  <div class="row"><button id="add" class="pri">Add, then drag into place</button></div>
+  <div class="hint">Or open <b>Not placed</b> on the left to put back a price that's already set but isn't on the screen.</div>
+  <h3>Screen effects</h3>
+  <div class="row"><label style="display:flex;gap:6px;align-items:center;flex:2"><input type="checkbox" id="fxSnow" style="width:auto"> Falling snow</label>
+    <select id="fxAmt" title="How much snow"><option value="20">Light</option><option value="36" selected>Normal</option><option value="60">Heavy</option></select></div>
+  <div class="row"><div>Show from<input id="fxFrom" type="date"></div><div>Switch off after<input id="fxUntil" type="date"></div></div>
+  <div class="row"><button id="fxJan2" title="Hide the snow and decorations after Jan 2">Until Jan 2</button><button id="fxClear" title="Always show">No end date</button></div>
+  <div id="fxNote" class="hint"></div>
+  <div class="hint">Applies to the snow and all decorations. Saved with the layout: it shows on the screen after you Publish. This preview always shows them so you can place things.</div>
+  <h3>Connection</h3>
+  <div class="row"><input id="api" placeholder="API base"></div>
+  <div class="row"><input id="tok" type="password" placeholder="Auth token (optional)"></div>
+  <h3>Keys</h3>
+  <div class="hint"><kbd>Click</kbd> select · <kbd>Shift</kbd>+click add · drag empty space to box-select<br><kbd>←↑↓→</kbd> nudge 1px (<kbd>Shift</kbd> 10px)<br><kbd>Ctrl/⌘</kbd>+<kbd>A</kbd> all · <kbd>D</kbd> duplicate · <kbd>Del</kbd> delete · <kbd>Esc</kbd> clear</div>
+</aside>
+
+<script src="../fx/xmas.js"></script>
+<script src="../fx/snow.js"></script>
+<script>
+const SCREENS = {
+  "mckenzie-main":    {label:"Screen 1 — Main",    bg:"../player/Menu1_test_static.png", video:"../player/PREVIEW.mov", map:"../player/overlay-map.json", prices:"../player/prices.json"},
+  "mckenzie-operate": {label:"Screen 2 — Operate", bg:"../operate/screen2.png",           video:"../operate/screen2.mov", map:"../operate/overlay-map-operate.json"},
+  "mckenzie-middle":  {label:"Screen 3 — Middle",  bg:"../middle/middle_screen.png",      video:"../middle/middle_screen.MOV", map:"../middle/overlay-map-middle.json", prices:"../middle/prices.json"}
+};
+const P = new URLSearchParams(location.search);
+const root = p => (p && !/^(https?:|\/|\.\.\/|data:|blob:)/.test(p)) ? "../"+p : p;  // ?bg= / ?video= are given relative to the repo root
+const $ = id => document.getElementById(id);
+const VW=(P.get("view")||"1080x1920").split("x").map(Number);
+// The player draws the video with object-fit:cover inside a VW x VH box and places items as % of that box,
+// so the editor reproduces the same box to be truly WYSIWYG (item x,y stay in canvas units).
+const S = {id:P.get("screen")||"mckenzie-main", view:{w:VW[0]||1080,h:VW[1]||1920}, canvas:{width:1080,height:1780}, items:[], effects:{}, prices:{}, pending:{}, tab:"on", prefix:"", sel:new Set(), zoom:1, undo:[], redo:[], dirty:false, remote:null};
+$("api").value = P.get("api") || localStorage.getItem("ovl_api") || "https://mckcode.onrender.com";
+$("tok").value = localStorage.getItem("menu_admin_token") || localStorage.getItem("ovl_tok") || "";   // same key as the Prices page, so one token serves both
+for (const [k,v] of Object.entries(SCREENS)) $("screen").add(new Option(v.label,k,false,k===S.id));
+
+const clone = o => JSON.parse(JSON.stringify(o));
+const byId = id => S.items.find(i => i.id === id);
+const sx=v=>v*S.view.w/S.canvas.width, sy=v=>v*S.view.h/S.canvas.height;
+const clampN = (v,a,b) => Math.max(a,Math.min(b,v));
+const fmt = v => { const n=Number(v); return v==null||isNaN(n) ? "–" : (Number.isInteger(n)?String(n):n.toFixed(2)); };
+function status(t,c){ const e=$("status"); e.textContent=t; e.className=c||""; }
+function setDirty(d){ S.dirty=d; $("dirty").innerHTML = d ? '<span class="dirty">● Unpublished changes</span>' : ""; }
+
+// ---------- history ----------
+function commit(){ S.undo.push(JSON.stringify(S.items)); if(S.undo.length>100) S.undo.shift(); S.redo=[]; setDirty(true); draft(); }
+function restore(from,to){ if(!from.length) return; to.push(JSON.stringify(S.items)); S.items=JSON.parse(from.pop()); S.sel=new Set([...S.sel].filter(byId)); setDirty(true); draft(); render(); }
+$("undo").onclick = () => restore(S.undo,S.redo);
+$("redo").onclick = () => restore(S.redo,S.undo);
+function draft(){ try{ localStorage.setItem("ovl_draft_"+S.id, JSON.stringify({canvas:S.canvas,items:S.items,effects:S.effects,pending:S.pending})); }catch(e){} }
+
+// ---------- loading ----------
+async function getJSON(url,ms=9000){
+  const c=new AbortController(), t=setTimeout(()=>c.abort(),ms);
+  try{ const r=await fetch(url,{cache:"no-store",signal:c.signal}); if(!r.ok) throw new Error(r.status); return await r.json(); } finally{ clearTimeout(t); }
+}
+// ---------- plain-English names: customers never see or type IDs ----------
+function detectPrefix(){ const c={}; S.items.forEach(i=>{ const t=i.id.split("_")[0]; c[t]=(c[t]||0)+1; }); const [t,n]=Object.entries(c).sort((a,b)=>b[1]-a[1])[0]||["",0]; S.prefix = (S.items.length>5&&n/S.items.length>.6)?t+"_":""; }
+function friendly(id){ let t=id; if(S.prefix&&t.startsWith(S.prefix)) t=t.slice(S.prefix.length);
+  return t.split("_").map(w=>/^(s|m|l|xl)$/i.test(w)?w.toUpperCase():w.charAt(0).toUpperCase()+w.slice(1)).join(" "); }
+function slug(name,size){ let base=(S.prefix||"")+name.toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"")+(size?"_"+size:""), id=base, n=2;
+  while(byId(id)||S.prices[id]!==undefined) id=base+"_"+n++; return id; }
+const unplaced=()=>{ const have=new Set(S.items.map(i=>i.id)); return Object.keys(S.prices).filter(id=>!have.has(id)); };
+function nextPos(){ const a=selItems(); return a.length===1?{x:a[0].x,y:a[0].y+50,fontSize:a[0].fontSize||23}:{}; }
+function setPrice(id,v){ S.prices[id]=v; S.pending[id]=v; setDirty(true); draft(); }
+
+// Prices come from the same backend the screens poll. Render's free tier can take ~30s to wake, so wait and retry once.
+async function loadPrices(){
+  const api=$("api").value.replace(/\/$/,"");
+  for(let n=0;n<2;n++){
+    try{
+      const j=await getJSON(`${api}/screens/${S.id}/prices`,n?30000:20000), p=j.prices||j;
+      S.prices={...p}; const vals=Object.values(p), have=S.items.filter(i=>i.type!=="label"&&i.type!=="fx"&&p[i.id]!==undefined).length;
+      if(!vals.length||vals.every(v=>+v===0)) return {ok:true,msg:"Prices on the server are all 0 — set them in the middleware app."};
+      return {ok:true,msg:`Prices loaded (${have} matched to items).`};
+    }catch(e){}
+  }
+  const f=(SCREENS[S.id]||{}).prices;
+  if(f){ try{ const p=await getJSON(f); S.prices=p.prices||p; return {ok:true,msg:"Server unreachable, so prices are from the saved prices.json (may be out of date)."}; }catch(e){} }
+  S.prices={}; return {ok:false,msg:"Couldn't reach the price server, so prices show as “–”. Check the API base in the right panel, then press Refresh prices."};
+}
+async function refreshPrices(){ status("Refreshing prices…"); const r=await loadPrices(); Object.assign(S.prices,S.pending); status(r.msg,r.ok?"ok":"bad"); render(); }
+async function load(){
+  const cfg = SCREENS[S.id] || {bg:P.get("bg")||"",map:""};
+  const api = $("api").value.replace(/\/$/,"");
+  S.undo=[]; S.redo=[]; S.sel.clear(); S.pending={}; status("Loading from server… (Render may take ~30s to wake)");
+  let map=null, src="";
+  try{ map = await getJSON(`${api}/overlay-map/${S.id}`); src="server"; }catch(e){}
+  if(!map && cfg.map){ try{ map = await getJSON(cfg.map); src="repo file (not on server yet — Publish to save it)"; }catch(e){} }
+  const d = localStorage.getItem("ovl_draft_"+S.id);
+  if(d && confirm("You have an unpublished local draft for this screen. Restore it?")){ map=JSON.parse(d); S.pending=map.pending||{}; src="local draft"; setDirty(true); } else setDirty(false);
+  if(!map){ map={canvas:{width:1080,height:1780},items:[]}; src="empty"; }
+  S.canvas=map.canvas||{width:1080,height:1780}; S.items=map.items||[]; S.effects=map.effects||{};
+  detectPrefix(); const pr=await loadPrices(); Object.assign(S.prices,S.pending);
+  setupVideo(root(P.get("video"))||cfg.video, root(P.get("bg"))||cfg.bg);
+  status(`Loaded ${S.items.length} items from ${src}. ${pr.msg}`, pr.ok&&src==="server"?"ok":pr.ok?"":"bad");
+  fit(); render();
+}
+
+// ---------- background video (same file + same cropping as the player) ----------
+const vid=$("vid");
+function setupVideo(src,poster){
+  vid.pause(); $("play").textContent="▶"; $("scrub").value=0;
+  if(poster) vid.poster=poster;
+  if(!src){ vid.removeAttribute("src"); return; }
+  vid.onerror=()=>status("Couldn't load the screen video — showing the static preview, which may not match the live screen exactly.","bad");
+  vid.onloadedmetadata=()=>{ vid.currentTime=Math.min(0.1,vid.duration||0); };
+  vid.src=src;
+}
+$("rp").onclick=()=>refreshPrices();
+$("play").onclick=()=>{ if(vid.paused){ vid.play().catch(()=>{}); $("play").textContent="⏸"; } else { vid.pause(); $("play").textContent="▶"; } };
+vid.ontimeupdate=()=>{ if(vid.duration) $("scrub").value=Math.round(vid.currentTime/vid.duration*1000); };
+$("scrub").oninput=()=>{ vid.pause(); $("play").textContent="▶"; if(vid.duration) vid.currentTime=$("scrub").value/1000*vid.duration; };
+
+// ---------- screen effects (snow) ----------
+SNOWFX.mount($("canvas"),$("marq"),0);   // above the video, below the menu items
+function syncFx(){
+  $("fxSnow").checked=!!S.effects.snow; $("fxAmt").value=String(S.effects.snowCount||36);
+  $("fxFrom").value=S.effects.from||""; $("fxUntil").value=S.effects.until||""; SNOWFX.apply(S.effects);
+  const f=S.effects.from, u=S.effects.until;
+  $("fxNote").textContent = !f&&!u ? "No dates set: always shown on the screens."
+    : (XMAS.active(S.effects) ? "On the screens now" : "Currently OFF on the screens (outside these dates)")+` · ${f?"from "+f+" ":""}${u?"until "+u+" (end of day)":""}. Uses each screen's own date.`;
+}
+function nextJan2(){ const d=new Date(), y=d.getFullYear()+((d.getMonth()>0||d.getDate()>2)?1:0); return y+"-01-02"; }
+function fxChanged(){ const e={...S.effects,snow:$("fxSnow").checked,snowCount:+$("fxAmt").value,from:$("fxFrom").value,until:$("fxUntil").value}; if(!e.from) delete e.from; if(!e.until) delete e.until; S.effects=e; setDirty(true); draft(); syncFx(); }
+$("fxSnow").onchange=fxChanged; $("fxAmt").onchange=fxChanged; $("fxFrom").onchange=fxChanged; $("fxUntil").onchange=fxChanged;
+$("fxJan2").onclick=()=>{ $("fxUntil").value=nextJan2(); fxChanged(); }; $("fxClear").onclick=()=>{ $("fxFrom").value=""; $("fxUntil").value=""; fxChanged(); };
+
+// ---------- render ----------
+function applyZoom(){
+  const W=S.view.w, H=S.view.h, c=$("canvas").style;
+  c.width=W+"px"; c.height=H+"px"; c.transform=`scale(${S.zoom})`;
+  $("wrap").style.width=W*S.zoom+"px"; $("wrap").style.height=H*S.zoom+"px";
+  $("zlab").textContent=Math.round(S.zoom*100)+"%";
+}
+function fit(){ const m=$("main"); S.zoom=clampN(Math.min((m.clientWidth-48)/S.view.w,(m.clientHeight-48)/S.view.h),.2,3); applyZoom(); }
+function render(){
+  applyZoom(); syncFx();
+  const cv=$("canvas"); cv.querySelectorAll(".o").forEach(e=>e.remove());
+  const names=$("mode").value==="names";
+  for(const it of S.items){
+    const el=document.createElement("div");
+    el.className="o"+(it.type==="fx"?" fx":"")+(it.type==="label"?" lbl":"")+(names?" names":"")+(S.sel.has(it.id)?" sel":"");
+    el.dataset.id=it.id; el.style.left=sx(it.x)+"px"; el.style.top=sy(it.y)+"px"; el.style.fontSize=(it.fontSize||16)+"px";
+    el.title = it.label;
+    if(it.type==="fx"){ if(window.XMAS) el.appendChild(XMAS.make(it.fx,it.size)); else el.textContent=it.label; }
+    else el.textContent = it.type==="label" ? it.label : names ? (S.sel.has(it.id)||S.items.length<=12 ? it.label : shortName(it)) : fmt(S.prices[it.id]);
+    cv.appendChild(el);
+  }
+  renderList(); syncFields();
+}
+// In "names" mode keep chips tiny so dense menus stay readable: size letter (S/M/L) or first word. Selected items show the full name.
+function shortName(it){ const w=it.label.trim().split(/\s+/), last=w[w.length-1]; return /^(s|m|l|xl)$/i.test(last)?last.toUpperCase():w[0].slice(0,8); }
+function rowsOf(items){
+  const s=[...items].sort((a,b)=>a.y-b.y||a.x-b.x), g=[];
+  for(const it of s){ const l=g[g.length-1]; if(l&&Math.abs(it.y-l[0].y)<=12) l.push(it); else g.push([it]); }
+  return g.map(r=>r.sort((a,b)=>a.x-b.x));
+}
+function renderList(){
+  const q=$("q").value.toLowerCase(), box=$("list"); box.innerHTML="";
+  $("tabOn").classList.toggle("pri",S.tab==="on"); $("tabOff").classList.toggle("pri",S.tab==="off");
+  if(S.tab==="off"){
+    const ids=unplaced().filter(id=>!q||friendly(id).toLowerCase().includes(q)).sort((a,b)=>friendly(a).localeCompare(friendly(b)));
+    box.innerHTML=ids.length?'<div class="hint" style="padding:4px">These prices are set but not shown on this screen. Click one to drop it on the menu, then drag it into place.</div>':'<div class="hint" style="padding:8px">Every price is already on this screen.</div>';
+    for(const id of ids){ const d=document.createElement("div"); d.className="it"; d.textContent=`${friendly(id)} · ${fmt(S.prices[id])}`; d.onclick=()=>{ ops([{op:"add",item:{id,label:friendly(id),...nextPos()}}]); S.tab="on"; render(); }; box.appendChild(d); }
+    return;
+  }
+  for(const row of rowsOf(S.items.filter(i=>!q||i.label.toLowerCase().includes(q)||i.id.includes(q)))){
+    const g=document.createElement("div"); g.className="grp"; g.textContent=`Row · y≈${row[0].y} (${row.length})`;
+    g.onclick=e=>{ if(!e.shiftKey) S.sel.clear(); row.forEach(i=>S.sel.add(i.id)); render(); }; box.appendChild(g);
+    for(const it of row){
+      const d=document.createElement("div"); d.className="it"+(S.sel.has(it.id)?" sel":""); d.textContent=it.label; if(it.type!=="label"&&it.type!=="fx"&&S.prices[it.id]===undefined){ const b=document.createElement("span"); b.textContent=" · no price"; b.style.color="var(--bad)"; d.appendChild(b); }
+      d.onclick=e=>{ pick(it.id,e.shiftKey||e.metaKey||e.ctrlKey); render(); }; box.appendChild(d);
+    }
+  }
+}
+function pick(id,add){ if(!add) S.sel.clear(); if(add&&S.sel.has(id)) S.sel.delete(id); else S.sel.add(id); }
+function selItems(){ return [...S.sel].map(byId).filter(Boolean); }
+function syncFields(){
+  const s=selItems(), one=s.length===1?s[0]:null;
+  $("cnt").textContent = s.length?`(${s.length})`:"";
+  $("fLabel").value=one?one.label:""; $("fLabel").disabled=!one;
+  $("fPriceRow").style.display=one&&one.type!=="label"&&one.type!=="fx"?"":"none"; $("fPrice").value=one&&S.prices[one.id]!==undefined?S.prices[one.id]:"";
+  $("offN").textContent=`(${unplaced().length})`;
+  $("fX").value=one?one.x:""; $("fY").value=one?one.y:""; $("fS").value=s[0]?(s[0].type==="fx"?(s[0].size||(XMAS.kinds[s[0].fx]||{}).size||150):(s[0].fontSize||16)):"";
+  $("undo").disabled=!S.undo.length; $("redo").disabled=!S.redo.length;
+}
+
+// ---------- pointer: drag, marquee ----------
+const cvEl=$("canvas");
+const toCanvas=e=>{ const r=cvEl.getBoundingClientRect(); return {x:(e.clientX-r.left)/r.width*S.canvas.width, y:(e.clientY-r.top)/r.height*S.canvas.height}; };
+function clearGuides(){ cvEl.querySelectorAll(".guide").forEach(g=>g.remove()); }
+function guide(vert,pos){ const g=document.createElement("div"); g.className="guide"; g.style.cssText=vert?`left:${sx(pos)}px;top:0;width:1px;height:100%`:`top:${sy(pos)}px;left:0;height:1px;width:100%`; cvEl.appendChild(g); }
+let drag=null;
+cvEl.addEventListener("pointerdown",e=>{
+  const o=e.target.closest(".o"), p=toCanvas(e), add=e.shiftKey||e.metaKey||e.ctrlKey;
+  cvEl.setPointerCapture(e.pointerId);
+  if(o){
+    if(!S.sel.has(o.dataset.id)) { pick(o.dataset.id,add); render(); }
+    drag={type:"move",start:p,orig:Object.fromEntries(selItems().map(i=>[i.id,{x:i.x,y:i.y}])),moved:false};
+  } else {
+    if(!add) S.sel.clear();
+    drag={type:"box",start:p,base:new Set(S.sel)};
+  }
+});
+cvEl.addEventListener("pointermove",e=>{
+  if(!drag) return; const p=toCanvas(e);
+  if(drag.type==="move"){
+    let dx=p.x-drag.start.x, dy=p.y-drag.start.y; drag.moved=drag.moved||Math.hypot(dx,dy)>2; if(!drag.moved) return;
+    clearGuides();
+    if($("snap").checked){
+      const th=5/S.zoom, others=S.items.filter(i=>!S.sel.has(i.id)), ids=Object.keys(drag.orig);
+      let bx=null,by=null;
+      for(const id of ids) for(const o of others){
+        const ex=o.x-(drag.orig[id].x+dx), ey=o.y-(drag.orig[id].y+dy);
+        if(Math.abs(ex)<th&&(bx===null||Math.abs(ex)<Math.abs(bx))) bx=ex;
+        if(Math.abs(ey)<th&&(by===null||Math.abs(ey)<Math.abs(by))) by=ey;
+      }
+      if(bx!==null){dx+=bx;} if(by!==null){dy+=by;}
+      for(const id of ids){ for(const o of others){ if(Math.abs(o.x-(drag.orig[id].x+dx))<.5) guide(true,o.x); if(Math.abs(o.y-(drag.orig[id].y+dy))<.5) guide(false,o.y); } }
+    }
+    for(const id in drag.orig){ const it=byId(id); it.x=Math.round(clampN(drag.orig[id].x+dx,0,S.canvas.width)); it.y=Math.round(clampN(drag.orig[id].y+dy,0,S.canvas.height));
+      const el=cvEl.querySelector(`.o[data-id="${CSS.escape(id)}"]`); el.style.left=sx(it.x)+"px"; el.style.top=sy(it.y)+"px"; }
+    syncFields();
+  } else {
+    const m=$("marq"), x=Math.min(p.x,drag.start.x), y=Math.min(p.y,drag.start.y), w=Math.abs(p.x-drag.start.x), h=Math.abs(p.y-drag.start.y);
+    Object.assign(m.style,{display:"block",left:sx(x)+"px",top:sy(y)+"px",width:sx(w)+"px",height:sy(h)+"px"});
+    S.sel=new Set(drag.base);
+    for(const el of cvEl.querySelectorAll(".o")){ const it=byId(el.dataset.id); if(it.x>=x&&it.x<=x+w&&it.y>=y&&it.y<=y+h) S.sel.add(it.id); el.classList.toggle("sel",S.sel.has(it.id)); }
+  }
+});
+cvEl.addEventListener("pointerup",()=>{
+  if(!drag) return; clearGuides(); $("marq").style.display="none";
+  if(drag.type==="move"&&drag.moved){ const prev=JSON.stringify(S.items.map(i=>drag.orig[i.id]?{...i,...drag.orig[i.id]}:i)); S.undo.push(prev); S.redo=[]; setDirty(true); draft(); }
+  drag=null; render();
+});
+
+// ---------- operations (shared by UI + agent API) ----------
+function ops(list){
+  if(!list.length) return; const before=JSON.stringify(S.items);
+  for(const o of list){
+    const ids=o.ids||(o.id?[o.id]:[...S.sel]), its=ids.map(byId).filter(Boolean);
+    if(o.op==="move") its.forEach(i=>{i.x+=o.dx||0;i.y+=o.dy||0;});
+    else if(o.op==="set") its.forEach(i=>{ for(const k of ["x","y","fontSize","label","size"]) if(o[k]!==undefined) i[k]=o[k]; });
+    else if(o.op==="align"&&its.length>1){ const k=o.axis==="x"?"x":"y", a=Math.round(its.reduce((s,i)=>s+i[k],0)/its.length); its.forEach(i=>i[k]=a); }
+    else if(o.op==="distribute"&&its.length>2){ const k=o.axis==="x"?"x":"y", s=[...its].sort((a,b)=>a[k]-b[k]), a=s[0][k], b=s[s.length-1][k]; s.forEach((i,n)=>i[k]=Math.round(a+(b-a)*n/(s.length-1))); }
+    else if(o.op==="delete"){ S.items=S.items.filter(i=>!ids.includes(i.id)); ids.forEach(i=>S.sel.delete(i)); }
+    else if(o.op==="add"&&o.item&&o.item.id&&!byId(o.item.id)){ S.items.push({label:o.item.id,x:S.canvas.width/2,y:S.canvas.height/2,fontSize:23,...o.item}); S.sel=new Set([o.item.id]); }
+    else if(o.op==="duplicate"){ const c=[]; its.forEach(i=>{ let n=2; while(byId(i.id+"_"+n)||c.find(x=>x.id===i.id+"_"+n)) n++; c.push({...i,id:i.id+"_"+n,label:i.label+" copy",x:i.x+20,y:i.y+20}); if(S.prices[i.id]!==undefined) setPrice(i.id+"_"+n,S.prices[i.id]); }); S.items.push(...c); S.sel=new Set(c.map(i=>i.id)); }
+  }
+  if(JSON.stringify(S.items)===before) return;
+  S.items.forEach(i=>{ i.x=Math.round(clampN(i.x,0,S.canvas.width)); i.y=Math.round(clampN(i.y,0,S.canvas.height)); });
+  S.undo.push(before); S.redo=[]; setDirty(true); draft(); render();
+}
+$("aX").onclick=()=>ops([{op:"align",axis:"x"}]); $("aY").onclick=()=>ops([{op:"align",axis:"y"}]);
+$("dH").onclick=()=>ops([{op:"distribute",axis:"x"}]); $("dV").onclick=()=>ops([{op:"distribute",axis:"y"}]);
+$("dup").onclick=()=>ops([{op:"duplicate"}]); $("del").onclick=()=>ops([{op:"delete"}]);
+$("add").onclick=()=>{
+  if($("aType").value==="deco"){ const kind=$("aDeco").value, k=XMAS.kinds[kind]; ops([{op:"add",item:{id:slug("fx_"+kind),label:k.label,type:"fx",fx:kind,size:k.size}}]); return status("Added — drag it into place and set its size, then Publish.","ok"); }
+  const name=$("aName").value.trim(); if(!name) return status("Type the item name first.","bad");
+  if($("aType").value==="text"){ const id=slug("lbl_"+name); ops([{op:"add",item:{id,label:name,type:"label",fontSize:20,...nextPos()}}]); }
+  else{
+    const size=$("aSize").value, pv=$("aPrice").value; if(pv==="") return status("Enter the price.","bad");
+    const id=slug(name,size); ops([{op:"add",item:{id,label:name+(size?" "+size.toUpperCase():""),...nextPos()}}]); setPrice(id,+pv); render();
+  }
+  $("aName").value=""; $("aPrice").value=""; status("Added — drag it into place, then Publish.","ok");
+};
+$("fPrice").onchange=()=>{ const a=selItems()[0]; if(a&&$("fPrice").value!=="") { setPrice(a.id,+$("fPrice").value); render(); } };
+$("tabOn").onclick=()=>{S.tab="on";renderList();}; $("tabOff").onclick=()=>{S.tab="off";renderList();};
+if(window.XMAS) for(const [k,v] of Object.entries(XMAS.kinds)) $("aDeco").add(new Option(v.label,k));
+$("aType").onchange=()=>{ const t=$("aType").value; $("aDecoRow").style.display=t==="deco"?"":"none"; $("aName").style.display=t==="deco"?"none":""; $("aPriceRow").style.display=t==="price"?"":"none"; $("aName").placeholder=$("aType").value==="price"?"Item name, e.g. Oxtail Roti":"Text to show, e.g. Specials"; };
+$("fX").onchange=()=>S.sel.size===1&&ops([{op:"set",x:+$("fX").value}]);
+$("fY").onchange=()=>S.sel.size===1&&ops([{op:"set",y:+$("fY").value}]);
+$("fS").onchange=()=>{ const v=+$("fS").value||16, sel=selItems(), fx=sel.filter(i=>i.type==="fx").map(i=>i.id), tx=sel.filter(i=>i.type!=="fx").map(i=>i.id);
+  const list=[]; if(tx.length) list.push({op:"set",ids:tx,fontSize:clampN(v,8,160)}); if(fx.length) list.push({op:"set",ids:fx,size:clampN(v,30,600)}); ops(list); };
+$("fLabel").onchange=()=>ops([{op:"set",label:$("fLabel").value}]);
+$("selRow").onclick=()=>{ const a=selItems()[0]; if(!a) return; S.items.filter(i=>Math.abs(i.y-a.y)<=12).forEach(i=>S.sel.add(i.id)); render(); };
+$("selCol").onclick=()=>{ const a=selItems()[0]; if(!a) return; S.items.filter(i=>Math.abs(i.x-a.x)<=12).forEach(i=>S.sel.add(i.id)); render(); };
+
+// ---------- keys / toolbar ----------
+document.addEventListener("keydown",e=>{
+  if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  const mod=e.metaKey||e.ctrlKey, k=e.key.toLowerCase();
+  if(mod&&k==="z"){ e.preventDefault(); e.shiftKey?restore(S.redo,S.undo):restore(S.undo,S.redo); }
+  else if(mod&&k==="y"){ e.preventDefault(); restore(S.redo,S.undo); }
+  else if(mod&&k==="a"){ e.preventDefault(); S.items.forEach(i=>S.sel.add(i.id)); render(); }
+  else if(mod&&k==="d"){ e.preventDefault(); ops([{op:"duplicate"}]); }
+  else if(k==="delete"||k==="backspace"){ e.preventDefault(); ops([{op:"delete"}]); }
+  else if(k==="escape"){ S.sel.clear(); render(); }
+  else if(k.startsWith("arrow")){ e.preventDefault(); const s=e.shiftKey?10:1; ops([{op:"move",dx:k==="arrowleft"?-s:k==="arrowright"?s:0,dy:k==="arrowup"?-s:k==="arrowdown"?s:0}]); }
+});
+$("zin").onclick=()=>{S.zoom=Math.min(3,S.zoom*1.2);applyZoom();}; $("zout").onclick=()=>{S.zoom=Math.max(.2,S.zoom/1.2);applyZoom();}; $("zfit").onclick=fit;
+$("mode").onchange=render; $("q").oninput=renderList;
+$("screen").onchange=()=>{ if(S.dirty&&!confirm("Discard unpublished changes on this screen?")) { $("screen").value=S.id; return; } S.id=$("screen").value; setDirty(false); load(); };
+$("api").onchange=()=>{ localStorage.setItem("ovl_api",$("api").value); load(); };
+$("tok").onchange=()=>{ localStorage.setItem("ovl_tok",$("tok").value); localStorage.setItem("menu_admin_token",$("tok").value); };
+window.addEventListener("beforeunload",e=>{ if(S.dirty){ e.preventDefault(); e.returnValue=""; } });
+
+// ---------- publish / download ----------
+const out=()=>({canvas:S.canvas,items:S.items,effects:S.effects});
+$("imp").onclick=()=>$("impf").click();
+$("impf").onchange=async e=>{ const f=e.target.files[0]; if(!f) return; try{ const m=JSON.parse(await f.text()); if(!Array.isArray(m.items)) throw 0; S.undo.push(JSON.stringify(S.items)); S.redo=[]; S.items=m.items; S.effects=m.effects||{}; if(m.canvas) S.canvas=m.canvas; S.sel.clear(); setDirty(true); draft(); fit(); render(); status(`Imported ${m.items.length} items — review, then Publish.`,"ok"); }catch(x){ status("That file isn't a valid layout JSON.","bad"); } e.target.value=""; };
+$("dl").onclick=()=>{ const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify(out(),null,2)],{type:"application/json"})); a.download=`overlay-map-${S.id}.json`; a.click(); };
+async function publish(){
+  const api=$("api").value.replace(/\/$/,""), h={"Content-Type":"application/json"}, t=$("tok").value; if(t) h.Authorization="Bearer "+t;
+  status("Publishing…");
+  try{
+    const r=await fetch(`${api}/overlay-map/${S.id}`,{method:"POST",headers:h,body:JSON.stringify(out())});
+    if(r.status===401) throw new Error("wrong or missing token — enter it in the Auth token box (right panel)");
+    if(!r.ok) throw new Error("HTTP "+r.status);
+    let note="";
+    const keys=Object.keys(S.pending);
+    if(keys.length){
+      const pr=await fetch(`${api}/screens/${S.id}/prices`,{method:"POST",headers:h,body:JSON.stringify(S.pending)});
+      if(pr.status===401) throw new Error("layout saved, but the token was rejected for prices");
+      if(!pr.ok) throw new Error("layout saved, but prices failed (HTTP "+pr.status+")");
+      note=` ${keys.length} price${keys.length>1?"s":""} saved too.`; S.pending={};
+    }
+    setDirty(false); localStorage.removeItem("ovl_draft_"+S.id);
+    status(`Published ${S.items.length} items to server at ${new Date().toLocaleTimeString()}.${note}`,"ok"); return true;
+  }catch(e){ status("Publish failed: "+e.message+". Your draft is safe locally; use Download JSON as a fallback.","bad"); return false; }
+}
+$("pub").onclick=publish;
+
+// ---------- agent API ----------
+// From a script / browser agent:  overlayEditor.apply([{op:"align",ids:[...],axis:"y"}]); await overlayEditor.publish();
+window.overlayEditor={
+  getMap:()=>clone(out()), setMap:m=>{S.items=clone(m.items);if(m.canvas)S.canvas=m.canvas;commit();render();},
+  items:()=>clone(S.items), select:ids=>{S.sel=new Set(ids);render();},
+  apply:list=>{ops(list);return clone(S.items);}, publish,
+  setPrice:(id,v)=>{setPrice(id,v);render();}, friendly,
+  setEffects:e=>{S.effects={...S.effects,...e};setDirty(true);draft();render();},
+  ops:"move{ids,dx,dy} set{id,x,y,fontSize,size,label} align{ids,axis:x|y} distribute{ids,axis} add{item} delete{ids} duplicate{ids}"
+};
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>McKenzie's — Menu Control</title>
+<style>
+  :root{--bg:#161616;--bar:#1f1f1f;--line:#333;--txt:#f1f1f1;--mut:#9a9a9a;--acc:#f5b301;--ok:#4cc38a;--bad:#ff6b6b}
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--txt);font:14px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  body{display:flex;flex-direction:column}
+  header{display:flex;align-items:center;gap:6px;padding:0 14px;height:54px;background:var(--bar);border-bottom:1px solid var(--line);flex:none}
+  .brand{font-weight:800;font-size:16px;margin-right:14px;white-space:nowrap}
+  .brand small{display:block;font-weight:500;font-size:11px;color:var(--mut);margin-top:-2px}
+  nav{display:flex;gap:4px;height:100%}
+  nav button{background:none;border:0;border-bottom:3px solid transparent;color:var(--mut);padding:0 16px;font:inherit;font-weight:600;cursor:pointer;height:100%}
+  nav button:hover{color:var(--txt)}
+  nav button[aria-selected=true]{color:var(--txt);border-bottom-color:var(--acc)}
+  nav button small{display:block;font-weight:400;font-size:11px}
+  .sp{flex:1}
+  .tok{display:flex;align-items:center;gap:6px}
+  input,button.b{background:#111;border:1px solid var(--line);color:var(--txt);border-radius:6px;padding:6px 9px;font:inherit}
+  input{width:190px}
+  button.b{cursor:pointer}
+  button.b:hover{border-color:#555}
+  button.b.pri{background:var(--acc);border-color:var(--acc);color:#111;font-weight:700}
+  #note{font-size:12px;min-width:90px}
+  main{flex:1;position:relative;min-height:0}
+  iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff;display:none}
+  iframe.on{display:block}
+  #edFrame{background:#161616}
+  .loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);pointer-events:none}
+  @media(max-width:760px){.brand small,nav button small,#note{display:none}input{width:120px}nav button{padding:0 10px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">McKenzie's<small>Menu control</small></div>
+  <nav role="tablist">
+    <button role="tab" id="t-editor" data-tab="editor" aria-selected="true">Menu Layout<small>Move prices, add decorations &amp; snow</small></button>
+    <button role="tab" id="t-prices" data-tab="prices" aria-selected="false">Prices &amp; Content<small>Change prices &amp; items</small></button>
+  </nav>
+  <span class="sp"></span>
+  <span id="note"></span>
+  <div class="tok">
+    <input id="tok" type="password" placeholder="Admin token" autocomplete="off" title="One token for both pages. Stored only in this browser.">
+    <button class="b pri" id="save" title="Save the token and reload the pages so they use it">Save</button>
+  </div>
+  <button class="b" id="pop" title="Open the current page in its own browser tab">Open in new tab ↗</button>
+</header>
+<main>
+  <div class="loading" id="load">Loading…</div>
+  <iframe id="f-editor" title="Menu layout editor" allow="autoplay" data-src="../editor/"></iframe>
+  <iframe id="f-prices" title="Prices and content" allow="autoplay" data-src="../middleware/"></iframe>
+</main>
+<script>
+(function(){
+  var TABS = ["editor","prices"], cur = "editor";
+  var $ = function(id){ return document.getElementById(id); };
+  var frames = { editor:$("f-editor"), prices:$("f-prices") };
+  var params = new URLSearchParams(location.search);
+
+  // Pages are loaded the first time you open their tab, then kept alive when you switch,
+  // so unpublished work in the editor is not lost by looking at prices and coming back.
+  function src(tab){
+    var f = frames[tab], u = f.getAttribute("data-src");
+    if (tab === "editor") {                    // pass through ?screen= / ?api= so a link can open a specific screen
+      var q = new URLSearchParams();
+      ["screen","api","view"].forEach(function(k){ if (params.get(k)) q.set(k, params.get(k)); });
+      if ([...q].length) u += "?" + q.toString();
+    }
+    return u;
+  }
+  function show(tab, push){
+    if (TABS.indexOf(tab) < 0) tab = "editor";
+    cur = tab;
+    TABS.forEach(function(t){
+      var on = t === tab;
+      $("t-"+t).setAttribute("aria-selected", on);
+      frames[t].classList.toggle("on", on);
+    });
+    var f = frames[tab];
+    if (!f.getAttribute("src")) {
+      $("load").style.display = "grid";
+      f.onload = function(){ $("load").style.display = "none"; };
+      f.setAttribute("src", src(tab));
+    } else { $("load").style.display = "none"; }
+    if (push) history.replaceState(null, "", location.pathname + location.search + "#" + tab);
+    document.title = (tab === "editor" ? "Menu Layout" : "Prices & Content") + " — McKenzie's";
+  }
+  document.querySelectorAll("nav button").forEach(function(b){
+    b.onclick = function(){ show(b.getAttribute("data-tab"), true); };
+  });
+  window.addEventListener("hashchange", function(){ show(location.hash.slice(1)); });
+
+  // One admin token for both pages (they read the same browser storage key).
+  function getTok(){ try { return localStorage.getItem("menu_admin_token") || localStorage.getItem("ovl_tok") || ""; } catch(e){ return ""; } }
+  $("tok").value = getTok();
+  function say(msg, ok){ var n=$("note"); n.textContent = msg; n.style.color = ok ? "var(--ok)" : "var(--bad)"; setTimeout(function(){ n.textContent=""; }, 4000); }
+  function unsaved(){
+    try { var w = frames.editor.contentWindow; return !!(w && w.overlayEditor && w.document.querySelector("#dirty .dirty")); } catch(e){ return false; }
+  }
+  $("save").onclick = function(){
+    if (unsaved() && !confirm("The layout editor has unpublished changes. Saving the token reloads it and those changes may be lost. Continue?")) return;
+    var v = $("tok").value.trim();
+    try { localStorage.setItem("menu_admin_token", v); localStorage.setItem("ovl_tok", v); } catch(e){ say("Could not store the token in this browser", false); return; }
+    TABS.forEach(function(t){ if (frames[t].getAttribute("src")) frames[t].contentWindow.location.reload(); });
+    say(v ? "Token saved" : "Token cleared", true);
+  };
+  $("tok").addEventListener("keydown", function(e){ if (e.key === "Enter") $("save").click(); });
+
+  $("pop").onclick = function(){ window.open(src(cur), "_blank"); };
+
+  show(location.hash.slice(1) || (params.get("tab") || "editor"), false);
+})();
+</script>
+</body>
+</html>
