@@ -93,6 +93,7 @@
 
   <script src="../fx/xmas.js"></script>
   <script src="../fx/snow.js"></script>
+  <script src="../fx/itemlabel.js"></script>
   <script>
     async function loadOverlayMap() {
       return await loadLayout();
@@ -252,6 +253,10 @@
         if (item.type === "label") {
           el.style.color = "#f5c518";
           el.style.textDecoration = "underline";
+        }
+        if (item.type === "item") {                      // item name (fx/itemlabel.js)
+          el.textContent = item.label;
+          if (window.ITEMLABEL) ITEMLABEL.apply(el, item);
         }
         if (item.type === "fx") {                       // Christmas decoration (fx/xmas.js)
           if (!window.XMAS || !seasonOn) continue;

@@ -91,6 +91,7 @@
 
   <script src="../fx/xmas.js"></script>
   <script src="../fx/snow.js"></script>
+  <script src="../fx/itemlabel.js"></script>
   <script>
     const FALLBACK_PRICES = {
       "beef_liver_s": 7, "beef_liver_m": 12, "beef_liver_l": 15,
@@ -221,6 +222,10 @@
           el.style.textDecoration = "underline";
         } else {
           el.textContent = "";
+        }
+        if (item.type === "item") {                      // item name (fx/itemlabel.js)
+          el.textContent = item.label;
+          if (window.ITEMLABEL) ITEMLABEL.apply(el, item);
         }
         if (item.type === "fx") {                       // Christmas decoration (fx/xmas.js)
           if (!window.XMAS || !seasonOn) continue;

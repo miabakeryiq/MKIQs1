@@ -459,6 +459,19 @@
         transform: rotate(360deg);
       }
     }
+
+    /* Add item */
+    .add-panel { margin: 0 0 14px; padding: 14px; border-radius: var(--radius); border: 1px solid var(--gold-border); background: var(--gold-dim); display: flex; flex-direction: column; gap: 10px; }
+    .add-title { font-family: 'Syne', sans-serif; font-weight: 800; font-size: 16px; }
+    .add-input { width: 100%; padding: 11px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: #fff; color: var(--text); font-size: 16px; font-family: inherit; }
+    .add-modes { display: flex; gap: 8px; }
+    .add-modes .mode { flex: 1; padding: 9px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: #fff; color: var(--text); font-weight: 600; font-size: 14px; cursor: pointer; }
+    .add-modes .mode.on { background: var(--text); color: #fff; border-color: var(--text); }
+    .add-sizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .add-actions { display: flex; gap: 8px; }
+    .add-hint { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+    .badge-new { display: inline-block; margin-left: 8px; padding: 1px 7px; border-radius: 99px; background: var(--gold); color: #111; font-size: 11px; font-weight: 700; vertical-align: middle; }
+    .remove-single { border: 1px solid rgba(239, 68, 68, .4); background: transparent; color: var(--red); border-radius: var(--radius-sm); padding: 0 12px; font-weight: 600; cursor: pointer; }
   </style>
 </head>
 
@@ -687,6 +700,12 @@
         const [search, setSearch] = useState("");
         const [status, setStatus] = useState({ msg: "Ready.", type: "info" });
         const [loading, setLoading] = useState(false);
+        const [labels, setLabels] = useState({});
+        const [showAdd, setShowAdd] = useState(false);
+        const [addName, setAddName] = useState("");
+        const [addMode, setAddMode] = useState("one");
+        const [addP, setAddP] = useState(""); const [addS, setAddS] = useState(""); const [addM, setAddM] = useState(""); const [addL, setAddL] = useState("");
+        const h = React.createElement;
 
         function switchScreen(id) {
           setScreenId(id);
@@ -712,24 +731,105 @@
           return payload;
         }
 
+        const prettify = id => id.split("_").map(w => /^(s|m|l|xl)$/i.test(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+        const slugify = t => t.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+        // Same rule as the editor: screens whose item ids share a prefix (e.g. "middle_") keep using it.
+        function idPrefix(ids) {
+          const c = {}; ids.forEach(i => { const t = i.split("_")[0]; c[t] = (c[t] || 0) + 1; });
+          const top = Object.entries(c).sort((x, y) => y[1] - x[1])[0];
+          return top && ids.length > 5 && top[1] / ids.length > .6 ? top[0] + "_" : "";
+        }
+        async function fetchMenuState(target) {
+          const res = await fetch(`${apiBase}/screens/${encodeURIComponent(target)}/menu-state`, { cache: "no-store" });
+          if (res.ok) { const j = await res.json(); return { data: extractPrices(j), labels: (j.labels && typeof j.labels === "object") ? j.labels : {} }; }
+          const r2 = await fetch(`${apiBase}/screens/${encodeURIComponent(target)}/prices`, { cache: "no-store" });
+          if (!r2.ok) throw new Error(`Failed to load prices (${r2.status})`);
+          return { data: extractPrices(await r2.json()), labels: {} };
+        }
+
         async function loadFromBackend(sid) {
           const target = sid || screenId;
           setLoading(true);
           try {
-            const res = await fetch(`${apiBase}/screens/${encodeURIComponent(target)}/prices`, { cache: "no-store" });
-            if (!res.ok) throw new Error(`Failed to load prices (${res.status})`);
-            const data = extractPrices(await res.json());
-            let matched = 0;
-            setRows(prev => prev.map(row => {
-              const inc = data[row.id];
-              if (inc === undefined || inc === null || inc === "") return row;
-              matched++;
-              return { ...row, livePrice: inc, draftPrice: String(inc) };
-            }));
-            setStatus({ msg: matched ? `Prices loaded — ${matched} matched.` : "Connected, but no matching prices were returned.", type: matched ? "ok" : "info" });
+            const { data, labels: lbl } = await fetchMenuState(target);
+            // Names for items that are on the screen layout (added in the editor) — soft, never fails the load.
+            const layoutNames = {};
+            try {
+              const lr = await fetch(`${apiBase}/overlay-map/${encodeURIComponent(target)}`, { cache: "no-store" });
+              if (lr.ok) { const lj = await lr.json(); (lj.items || []).forEach(i => { if (!i.type || i.type === "price") layoutNames[i.id] = i.label || i.id; }); }
+            } catch (e) {}
+            setLabels(lbl);
+            const known = ITEMS_BY_SCREEN[target] || [];
+            const knownIds = new Set(known.map(i => i.id));
+            const matched = known.filter(i => data[i.id] !== undefined && data[i.id] !== null && data[i.id] !== "").length;
+            // Items that exist on the server but not in this page's built-in list: ones added here (have a name),
+            // or ones placed on the screen from the editor. Stray prices that are neither stay hidden.
+            const extraIds = Object.keys(data).filter(k => !knownIds.has(k) && (lbl[k] || layoutNames[k] !== undefined));
+            setRows(prev => {
+              const core = prev.filter(r => !r.custom).map(row => {
+                const inc = data[row.id];
+                if (inc === undefined || inc === null || inc === "") return row;
+                return { ...row, livePrice: inc, draftPrice: String(inc) };
+              });
+              const extras = extraIds.map(k => ({
+                id: k, name: lbl[k] || layoutNames[k] || prettify(k), defaultPrice: 0,
+                livePrice: data[k], draftPrice: String(data[k]), selected: false, custom: true
+              }));
+              return [...extras, ...core];
+            });
+            const total = matched + extraIds.length;
+            setStatus({ msg: total ? `Prices loaded — ${total} matched${extraIds.length ? ` (${extraIds.length} added)` : ""}.` : "Connected, but no matching prices were returned.", type: total ? "ok" : "info" });
           } catch (e) {
             setStatus({ msg: e.message || "Could not load prices.", type: "err" });
           } finally { setLoading(false); }
+        }
+
+        async function addItem() {
+          const name = addName.trim();
+          if (!name) { setStatus({ msg: "Type the item name first.", type: "err" }); return; }
+          const base = idPrefix(rows.map(r => r.id)) + slugify(name);
+          if (base.replace(/^[a-z0-9]+_$/, "") === "" || !slugify(name)) { setStatus({ msg: "Use letters or numbers in the name.", type: "err" }); return; }
+          const variants = addMode === "one"
+            ? [{ id: base, name, price: addP }]
+            : [["s", "S", addS], ["m", "M", addM], ["l", "L", addL]].filter(v => v[2] !== "").map(v => ({ id: base + "_" + v[0], name: name + " " + v[1], price: v[2] }));
+          if (!variants.length || variants.some(v => v.price === "")) { setStatus({ msg: "Enter a price.", type: "err" }); return; }
+          const bad = variants.find(v => !(Number(v.price) >= 0 && Number(v.price) <= 500));
+          if (bad) { setStatus({ msg: `Price for ${bad.name} must be between 0 and 500.`, type: "err" }); return; }
+          const taken = variants.find(v => rows.some(r => r.id === v.id));
+          if (taken) { setStatus({ msg: `"${taken.name}" is already on this screen's list — change its price below instead.`, type: "err" }); return; }
+          setLoading(true);
+          try {
+            let cur = labels;                                  // names are stored as one set, so merge with the latest
+            try { cur = (await fetchMenuState(screenId)).labels; } catch (e) {}
+            const prices = {}, newLabels = {};
+            variants.forEach(v => { prices[v.id] = Number(v.price); newLabels[v.id] = v.name; });
+            const res = await fetch(`${apiBase}/screens/${encodeURIComponent(screenId)}/menu-state`, {
+              method: "POST", headers: writeHeaders(), body: JSON.stringify({ prices, labels: { ...cur, ...newLabels } })
+            });
+            if (res.status === 401) throw new Error("Wrong or missing admin token — enter it in the Admin token box.");
+            if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.error || "Could not add the item"); }
+            setAddName(""); setAddP(""); setAddS(""); setAddM(""); setAddL(""); setShowAdd(false);
+            await loadFromBackend(screenId);
+            setStatus({ msg: `Added ${name}. To show it on the TV, open the layout editor → “Not placed” and drag it into position.`, type: "ok" });
+          } catch (e) { setStatus({ msg: e.message || "Could not add the item.", type: "err" }); }
+          finally { setLoading(false); }
+        }
+
+        async function removeItem(row) {
+          if (!window.confirm(`Remove "${row.name}" from the price list?\n\nIf it is on the TV screen, also delete it in the layout editor.`)) return;
+          setLoading(true);
+          try {
+            const res = await fetch(`${apiBase}/screens/${encodeURIComponent(screenId)}/prices/${encodeURIComponent(row.id)}`, { method: "DELETE", headers: writeHeaders() });
+            if (res.status === 401) throw new Error("Wrong or missing admin token — enter it in the Admin token box.");
+            if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.error || "Could not remove the item"); }
+            const { [row.id]: _gone, ...rest } = labels;
+            const lr = await fetch(`${apiBase}/screens/${encodeURIComponent(screenId)}/menu-state`, { method: "POST", headers: writeHeaders(), body: JSON.stringify({ labels: rest }) });
+            if (!lr.ok) throw new Error("Removed the price, but could not clear its name.");
+            setRows(prev => prev.filter(r => r.id !== row.id));
+            setLabels(rest);
+            setStatus({ msg: `Removed ${row.name}.`, type: "ok" });
+          } catch (e) { setStatus({ msg: e.message || "Could not remove the item.", type: "err" }); }
+          finally { setLoading(false); }
         }
 
         async function pushSelected() {
@@ -828,7 +928,27 @@
               className: "btn btn-ghost",
               onClick: () => loadFromBackend(),
               disabled: loading
-            }, "↺ Reload")
+            }, "↺ Reload"),
+            React.createElement("button", {
+              className: "btn btn-blue",
+              onClick: () => setShowAdd(v => !v)
+            }, showAdd ? "✕ Close" : "＋ Add item")
+          ),
+
+          // Add item panel
+          showAdd && h("div", { className: "add-panel" },
+            h("div", { className: "add-title" }, "Add a new menu item"),
+            h("input", { className: "add-input", placeholder: "Item name, e.g. Escovitch Fish + Mac", value: addName, onChange: e => setAddName(e.target.value) }),
+            h("div", { className: "add-modes" }, [["one", "One price"], ["sml", "Small / Medium / Large"]].map(m =>
+              h("button", { key: m[0], className: "mode" + (addMode === m[0] ? " on" : ""), onClick: () => setAddMode(m[0]) }, m[1]))),
+            addMode === "one"
+              ? h("input", { className: "add-input", type: "number", inputMode: "decimal", placeholder: "Price", value: addP, onChange: e => setAddP(e.target.value) })
+              : h("div", { className: "add-sizes" }, [["S", addS, setAddS], ["M", addM, setAddM], ["L", addL, setAddL]].map(x =>
+                h("input", { key: x[0], className: "add-input", type: "number", inputMode: "decimal", placeholder: x[0] + " price", value: x[1], onChange: e => x[2](e.target.value) }))),
+            h("div", { className: "add-actions" },
+              h("button", { className: "btn btn-green", onClick: addItem, disabled: loading }, "Add item"),
+              h("button", { className: "btn btn-ghost", onClick: () => setShowAdd(false) }, "Cancel")),
+            h("div", { className: "add-hint" }, "The price is saved right away. To show it on the TV, open the layout editor, go to “Not placed”, and drag it into position.")
           ),
 
           // Item cards
@@ -848,7 +968,7 @@
                     onClick: () => setRows(prev => prev.map(r => r.id === row.id ? { ...r, selected: !r.selected } : r))
                   }),
                   React.createElement("div", null,
-                    React.createElement("div", { className: "card-name" }, row.name),
+                    React.createElement("div", { className: "card-name" }, row.name, row.custom && h("span", { className: "badge-new" }, "Added")),
                     React.createElement("div", { className: "card-id" }, row.id)
                   )
                 ),
@@ -873,7 +993,8 @@
                     className: "push-single",
                     onClick: () => pushSingle(row),
                     disabled: loading || row.draftPrice === ""
-                  }, "Push")
+                  }, "Push"),
+                  row.custom && h("button", { className: "remove-single", onClick: () => removeItem(row), disabled: loading }, "Remove")
                 )
               )
             ),

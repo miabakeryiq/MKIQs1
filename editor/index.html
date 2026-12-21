@@ -72,6 +72,7 @@ kbd{background:#2a2a2a;border:1px solid var(--line);border-radius:4px;padding:0 
   <div id="status">Loading…</div>
   <h3>Selected <span id="cnt" style="color:var(--fg)"></span></h3>
   <div class="row"><input id="fLabel" placeholder="Label"></div>
+  <div class="row" id="fItemRow" style="display:none"><select id="fColor" title="Text colour"><option value="dark">Dark</option><option value="white">White</option><option value="gold">Gold</option><option value="red">Red</option></select><select id="fAlign"><option value="left">Left-aligned</option><option value="center">Centered</option></select><label style="display:flex;gap:4px;align-items:center"><input type="checkbox" id="fBg" style="width:auto"> Backing</label></div>
   <div class="row" id="fPriceRow"><div>Price<input id="fPrice" type="number" step="0.01"></div></div>
   <div class="row"><div>X<input id="fX" type="number"></div><div>Y<input id="fY" type="number"></div><div>Size<input id="fS" type="number" min="8" max="160"></div></div>
   <h3>Align &amp; space</h3>
@@ -80,7 +81,8 @@ kbd{background:#2a2a2a;border:1px solid var(--line);border-radius:4px;padding:0 
   <h3>Edit</h3>
   <div class="row"><button id="dup">Duplicate</button><button id="del">Delete</button></div>
   <h3>Add to menu</h3>
-  <div class="row"><select id="aType"><option value="price">Price tag</option><option value="text">Text label</option><option value="deco">Decoration</option></select></div>
+  <div class="row"><select id="aType"><option value="price">Price tag</option><option value="item">Item label</option><option value="text">Heading / text</option><option value="deco">Decoration</option></select></div>
+  <div class="row" id="aItemRow" style="display:none"><select id="aColor" title="Text colour"><option value="dark">Dark</option><option value="white">White</option><option value="gold">Gold</option><option value="red">Red</option></select><select id="aAlign" title="Which point of the text sits at the X position"><option value="left">Left-aligned</option><option value="center">Centered</option></select><label style="display:flex;gap:4px;align-items:center" title="White box behind the text, to hide a name printed in the video"><input type="checkbox" id="aBg" style="width:auto"> Backing</label></div>
   <div class="row" id="aDecoRow" style="display:none"><select id="aDeco"></select></div>
   <div class="row"><input id="aName" placeholder="Item name, e.g. Oxtail Roti"></div>
   <div class="row" id="aPriceRow"><select id="aSize"><option value="">One price</option><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option></select><input id="aPrice" type="number" step="0.01" placeholder="Price"></div>
@@ -102,6 +104,7 @@ kbd{background:#2a2a2a;border:1px solid var(--line);border-radius:4px;padding:0 
 
 <script src="../fx/xmas.js"></script>
 <script src="../fx/snow.js"></script>
+<script src="../fx/itemlabel.js"></script>
 <script>
 const SCREENS = {
   "mckenzie-main":    {label:"Screen 1 — Main",    bg:"../player/Menu1_test_static.png", video:"../player/PREVIEW.mov", map:"../player/overlay-map.json", prices:"../player/prices.json"},
@@ -141,7 +144,8 @@ async function getJSON(url,ms=9000){
 }
 // ---------- plain-English names: customers never see or type IDs ----------
 function detectPrefix(){ const c={}; S.items.forEach(i=>{ const t=i.id.split("_")[0]; c[t]=(c[t]||0)+1; }); const [t,n]=Object.entries(c).sort((a,b)=>b[1]-a[1])[0]||["",0]; S.prefix = (S.items.length>5&&n/S.items.length>.6)?t+"_":""; }
-function friendly(id){ let t=id; if(S.prefix&&t.startsWith(S.prefix)) t=t.slice(S.prefix.length);
+const isPrice=it=>!it.type||it.type==="price";
+function friendly(id){ if(S.labels&&S.labels[id]) return S.labels[id]; let t=id; if(S.prefix&&t.startsWith(S.prefix)) t=t.slice(S.prefix.length);
   return t.split("_").map(w=>/^(s|m|l|xl)$/i.test(w)?w.toUpperCase():w.charAt(0).toUpperCase()+w.slice(1)).join(" "); }
 function slug(name,size){ let base=(S.prefix||"")+name.toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"")+(size?"_"+size:""), id=base, n=2;
   while(byId(id)||S.prices[id]!==undefined) id=base+"_"+n++; return id; }
@@ -154,8 +158,9 @@ async function loadPrices(){
   const api=$("api").value.replace(/\/$/,"");
   for(let n=0;n<2;n++){
     try{
-      const j=await getJSON(`${api}/screens/${S.id}/prices`,n?30000:20000), p=j.prices||j;
-      S.prices={...p}; const vals=Object.values(p), have=S.items.filter(i=>i.type!=="label"&&i.type!=="fx"&&p[i.id]!==undefined).length;
+      let j; try{ j=await getJSON(`${api}/screens/${S.id}/menu-state`,n?30000:20000); S.labels=j.labels||{}; }catch(e){ j=await getJSON(`${api}/screens/${S.id}/prices`,n?30000:20000); S.labels={}; }
+      const p=j.prices||j;
+      S.prices={...p}; const vals=Object.values(p), have=S.items.filter(i=>isPrice(i)&&p[i.id]!==undefined).length;
       if(!vals.length||vals.every(v=>+v===0)) return {ok:true,msg:"Prices on the server are all 0 — set them in the middleware app."};
       return {ok:true,msg:`Prices loaded (${have} matched to items).`};
     }catch(e){}
@@ -229,6 +234,7 @@ function render(){
     el.dataset.id=it.id; el.style.left=sx(it.x)+"px"; el.style.top=sy(it.y)+"px"; el.style.fontSize=(it.fontSize||16)+"px";
     el.title = it.label;
     if(it.type==="fx"){ if(window.XMAS) el.appendChild(XMAS.make(it.fx,it.size)); else el.textContent=it.label; }
+    else if(it.type==="item"){ el.textContent=it.label; ITEMLABEL.apply(el,it); }
     else el.textContent = it.type==="label" ? it.label : names ? (S.sel.has(it.id)||S.items.length<=12 ? it.label : shortName(it)) : fmt(S.prices[it.id]);
     cv.appendChild(el);
   }
@@ -254,7 +260,7 @@ function renderList(){
     const g=document.createElement("div"); g.className="grp"; g.textContent=`Row · y≈${row[0].y} (${row.length})`;
     g.onclick=e=>{ if(!e.shiftKey) S.sel.clear(); row.forEach(i=>S.sel.add(i.id)); render(); }; box.appendChild(g);
     for(const it of row){
-      const d=document.createElement("div"); d.className="it"+(S.sel.has(it.id)?" sel":""); d.textContent=it.label; if(it.type!=="label"&&it.type!=="fx"&&S.prices[it.id]===undefined){ const b=document.createElement("span"); b.textContent=" · no price"; b.style.color="var(--bad)"; d.appendChild(b); }
+      const d=document.createElement("div"); d.className="it"+(S.sel.has(it.id)?" sel":""); d.textContent=it.label; if(isPrice(it)&&S.prices[it.id]===undefined){ const b=document.createElement("span"); b.textContent=" · no price"; b.style.color="var(--bad)"; d.appendChild(b); }
       d.onclick=e=>{ pick(it.id,e.shiftKey||e.metaKey||e.ctrlKey); render(); }; box.appendChild(d);
     }
   }
@@ -265,7 +271,8 @@ function syncFields(){
   const s=selItems(), one=s.length===1?s[0]:null;
   $("cnt").textContent = s.length?`(${s.length})`:"";
   $("fLabel").value=one?one.label:""; $("fLabel").disabled=!one;
-  $("fPriceRow").style.display=one&&one.type!=="label"&&one.type!=="fx"?"":"none"; $("fPrice").value=one&&S.prices[one.id]!==undefined?S.prices[one.id]:"";
+  $("fPriceRow").style.display=one&&isPrice(one)?"":"none";
+  const its=s.filter(i=>i.type==="item"); $("fItemRow").style.display=its.length?"":"none"; if(its.length){ $("fColor").value=its[0].color||"dark"; $("fAlign").value=its[0].align||"center"; $("fBg").checked=!!its[0].bg; } $("fPrice").value=one&&S.prices[one.id]!==undefined?S.prices[one.id]:"";
   $("offN").textContent=`(${unplaced().length})`;
   $("fX").value=one?one.x:""; $("fY").value=one?one.y:""; $("fS").value=s[0]?(s[0].type==="fx"?(s[0].size||(XMAS.kinds[s[0].fx]||{}).size||150):(s[0].fontSize||16)):"";
   $("undo").disabled=!S.undo.length; $("redo").disabled=!S.redo.length;
@@ -326,12 +333,12 @@ function ops(list){
   for(const o of list){
     const ids=o.ids||(o.id?[o.id]:[...S.sel]), its=ids.map(byId).filter(Boolean);
     if(o.op==="move") its.forEach(i=>{i.x+=o.dx||0;i.y+=o.dy||0;});
-    else if(o.op==="set") its.forEach(i=>{ for(const k of ["x","y","fontSize","label","size"]) if(o[k]!==undefined) i[k]=o[k]; });
+    else if(o.op==="set") its.forEach(i=>{ for(const k of ["x","y","fontSize","label","size","color","align","bg"]) if(o[k]!==undefined) i[k]=o[k]; });
     else if(o.op==="align"&&its.length>1){ const k=o.axis==="x"?"x":"y", a=Math.round(its.reduce((s,i)=>s+i[k],0)/its.length); its.forEach(i=>i[k]=a); }
     else if(o.op==="distribute"&&its.length>2){ const k=o.axis==="x"?"x":"y", s=[...its].sort((a,b)=>a[k]-b[k]), a=s[0][k], b=s[s.length-1][k]; s.forEach((i,n)=>i[k]=Math.round(a+(b-a)*n/(s.length-1))); }
     else if(o.op==="delete"){ S.items=S.items.filter(i=>!ids.includes(i.id)); ids.forEach(i=>S.sel.delete(i)); }
     else if(o.op==="add"&&o.item&&o.item.id&&!byId(o.item.id)){ S.items.push({label:o.item.id,x:S.canvas.width/2,y:S.canvas.height/2,fontSize:23,...o.item}); S.sel=new Set([o.item.id]); }
-    else if(o.op==="duplicate"){ const c=[]; its.forEach(i=>{ let n=2; while(byId(i.id+"_"+n)||c.find(x=>x.id===i.id+"_"+n)) n++; c.push({...i,id:i.id+"_"+n,label:i.label+" copy",x:i.x+20,y:i.y+20}); if(S.prices[i.id]!==undefined) setPrice(i.id+"_"+n,S.prices[i.id]); }); S.items.push(...c); S.sel=new Set(c.map(i=>i.id)); }
+    else if(o.op==="duplicate"){ const c=[]; its.forEach(i=>{ let n=2; while(byId(i.id+"_"+n)||c.find(x=>x.id===i.id+"_"+n)) n++; c.push({...i,id:i.id+"_"+n,label:(i.type==="item"||i.type==="label")?i.label:i.label+" copy",x:i.x+20,y:i.y+20}); if(S.prices[i.id]!==undefined) setPrice(i.id+"_"+n,S.prices[i.id]); }); S.items.push(...c); S.sel=new Set(c.map(i=>i.id)); }
   }
   if(JSON.stringify(S.items)===before) return;
   S.items.forEach(i=>{ i.x=Math.round(clampN(i.x,0,S.canvas.width)); i.y=Math.round(clampN(i.y,0,S.canvas.height)); });
@@ -343,6 +350,8 @@ $("dup").onclick=()=>ops([{op:"duplicate"}]); $("del").onclick=()=>ops([{op:"del
 $("add").onclick=()=>{
   if($("aType").value==="deco"){ const kind=$("aDeco").value, k=XMAS.kinds[kind]; ops([{op:"add",item:{id:slug("fx_"+kind),label:k.label,type:"fx",fx:kind,size:k.size}}]); return status("Added — drag it into place and set its size, then Publish.","ok"); }
   const name=$("aName").value.trim(); if(!name) return status("Type the item name first.","bad");
+  if($("aType").value==="item"){ const sel=selItems()[0], base=(sel&&sel.type==="item")?sel:{}; const id=slug("item_"+name); if(byId(id)) return status("An item label with that name already exists — rename it or select it.","bad");
+    ops([{op:"add",item:{id,label:name,type:"item",fontSize:base.fontSize||28,color:$("aColor").value,align:$("aAlign").value,...($("aBg").checked?{bg:true}:{}),...nextPos()}}]); $("aName").value=""; return status("Added — drag it into place, then Publish.","ok"); }
   if($("aType").value==="text"){ const id=slug("lbl_"+name); ops([{op:"add",item:{id,label:name,type:"label",fontSize:20,...nextPos()}}]); }
   else{
     const size=$("aSize").value, pv=$("aPrice").value; if(pv==="") return status("Enter the price.","bad");
@@ -353,11 +362,15 @@ $("add").onclick=()=>{
 $("fPrice").onchange=()=>{ const a=selItems()[0]; if(a&&$("fPrice").value!=="") { setPrice(a.id,+$("fPrice").value); render(); } };
 $("tabOn").onclick=()=>{S.tab="on";renderList();}; $("tabOff").onclick=()=>{S.tab="off";renderList();};
 if(window.XMAS) for(const [k,v] of Object.entries(XMAS.kinds)) $("aDeco").add(new Option(v.label,k));
-$("aType").onchange=()=>{ const t=$("aType").value; $("aDecoRow").style.display=t==="deco"?"":"none"; $("aName").style.display=t==="deco"?"none":""; $("aPriceRow").style.display=t==="price"?"":"none"; $("aName").placeholder=$("aType").value==="price"?"Item name, e.g. Oxtail Roti":"Text to show, e.g. Specials"; };
+$("aType").onchange=()=>{ const t=$("aType").value; $("aDecoRow").style.display=t==="deco"?"":"none"; $("aItemRow").style.display=t==="item"?"":"none"; $("aName").style.display=t==="deco"?"none":""; $("aPriceRow").style.display=t==="price"?"":"none"; $("aName").placeholder=(t==="price"||t==="item")?"Item name, e.g. Oxtail Roti":"Text to show, e.g. Specials"; };
 $("fX").onchange=()=>S.sel.size===1&&ops([{op:"set",x:+$("fX").value}]);
 $("fY").onchange=()=>S.sel.size===1&&ops([{op:"set",y:+$("fY").value}]);
 $("fS").onchange=()=>{ const v=+$("fS").value||16, sel=selItems(), fx=sel.filter(i=>i.type==="fx").map(i=>i.id), tx=sel.filter(i=>i.type!=="fx").map(i=>i.id);
   const list=[]; if(tx.length) list.push({op:"set",ids:tx,fontSize:clampN(v,8,160)}); if(fx.length) list.push({op:"set",ids:fx,size:clampN(v,30,600)}); ops(list); };
+const itemIds=()=>selItems().filter(i=>i.type==="item").map(i=>i.id);
+$("fColor").onchange=()=>ops([{op:"set",ids:itemIds(),color:$("fColor").value}]);
+$("fAlign").onchange=()=>ops([{op:"set",ids:itemIds(),align:$("fAlign").value}]);
+$("fBg").onchange=()=>ops([{op:"set",ids:itemIds(),bg:$("fBg").checked}]);
 $("fLabel").onchange=()=>ops([{op:"set",label:$("fLabel").value}]);
 $("selRow").onclick=()=>{ const a=selItems()[0]; if(!a) return; S.items.filter(i=>Math.abs(i.y-a.y)<=12).forEach(i=>S.sel.add(i.id)); render(); };
 $("selCol").onclick=()=>{ const a=selItems()[0]; if(!a) return; S.items.filter(i=>Math.abs(i.x-a.x)<=12).forEach(i=>S.sel.add(i.id)); render(); };
